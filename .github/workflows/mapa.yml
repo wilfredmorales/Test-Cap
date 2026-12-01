@@ -1,0 +1,72 @@
+name: Mapa del código
+
+# Mantiene MAPA.md al día aunque el cambio venga de github.com o de un push sin hooks.
+# - "generar" ejecuta código de terceros (npm) y por eso NO puede escribir en el repo:
+#   permiso de solo lectura, sin credenciales de git y npm sin scripts de instalación.
+# - "subir" solo copia MAPA.md ya generado; no ejecuta código de terceros.
+# - En main nunca escribe (las ramas se fusionan por pull request): si el mapa está desfasado, falla.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mapa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      cambiado: ${{ steps.comparar.outputs.cambiado }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar herramientas (sin scripts de instalación)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Regenerar el mapa
+        run: node scripts/mapa.mjs --origen=ci
+      - name: ¿Ha cambiado?
+        id: comparar
+        run: |
+          if git diff --quiet -- MAPA.md; then echo "cambiado=no" >> "$GITHUB_OUTPUT"; echo "MAPA.md al día"
+          else echo "cambiado=si" >> "$GITHUB_OUTPUT"; git diff --stat -- MAPA.md; fi
+      - name: En main el mapa debe llegar ya al día
+        if: github.ref == 'refs/heads/main' && steps.comparar.outputs.cambiado == 'si'
+        run: |
+          echo "::error::MAPA.md desactualizado en main. Ejecuta npm run mapa en una rama y abre una pull request."
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: steps.comparar.outputs.cambiado == 'si'
+        with:
+          name: mapa
+          path: MAPA.md
+          retention-days: 1
+
+  subir:
+    needs: generar
+    if: needs.generar.outputs.cambiado == 'si' && github.event_name == 'push' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mapa
+      - name: Subir MAPA.md a la rama
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MAPA.md
+          git commit -m "mapa: actualizado automático"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Actualiza MAPA.md en cada commit (cambios a mano, de Claude o de otra IA). Si falla, cancela el commit.
+node scripts/mapa.mjs --origen=git || { echo "❌ El mapa no se pudo actualizar; commit cancelado. Ejecuta: npm run mapa"; exit 1; }
+git add MAPA.md

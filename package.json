@@ -4,11 +4,17 @@
   "version": "1.2.0",
   "description": "Tests del CAP de mercancías y viajeros",
   "scripts": {
-    "www": "rm -rf www && mkdir -p www && cp -r index.html privacidad.html condiciones.html app.js styles.css manifest.webmanifest icons vendor www/"
+    "www": "rm -rf www && mkdir -p www && cp -r index.html privacidad.html condiciones.html app.js styles.css manifest.webmanifest icons vendor www/",
+    "mapa": "node scripts/mapa.mjs",
+    "impacto": "node scripts/mapa.mjs --impacto",
+    "mapa:estado": "node scripts/mapa.mjs --estado",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "verificar": "node scripts/mapa.mjs --check"
   },
   "devDependencies": {
     "@capacitor/android": "8.6.3",
     "@capacitor/cli": "8.6.3",
-    "@capacitor/core": "8.6.3"
+    "@capacitor/core": "8.6.3",
+    "typescript": "^5.9.3"
   }
 }
