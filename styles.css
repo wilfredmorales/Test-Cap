@@ -307,6 +307,10 @@ button.option:hover:not(:disabled) { border-color: var(--primary); }
 .user-name { font-weight: 700; }
 .user-tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .user-actions { grid-column: 2 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+.menu-ancla { position: relative; }
+.menu-ancla .menu { left: 0; right: auto; top: calc(100% + 6px); max-width: calc(100vw - 32px); }
+.menu-titulo { padding: 8px 12px 2px; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.grid-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .version-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: start;
   padding: 14px 0; border-bottom: 1px solid var(--border); }
 .version-row:last-child { border-bottom: 0; }

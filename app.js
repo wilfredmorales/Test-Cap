@@ -95,6 +95,7 @@ const ICONOS = {
   perfil: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',
   ojo: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   flecha: '<path d="M9 6l6 6-6 6"/>',
+  escudo: '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
 };
 const icono = (n, cls = 'ico') => h('span', {
   class: cls, 'aria-hidden': 'true',
@@ -1614,15 +1615,55 @@ async function pedirEnlace(email, nombre = '', nota = '') {
 }
 
 /* ---------- administración ---------- */
+// Orden: llamadas al servidor → panel y pestañas (en el orden en que se ven) → ventanas y ayudas del panel.
+
+async function llamarFuncion(nombre, body) {
+  const { data, error } = await sb.functions.invoke(nombre, { body });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch { /* sin cuerpo */ }
+    throw new Error(msg);
+  }
+  return data;
+}
 
 const llamarAdmin = body => llamarFuncion('admin-usuarios', body);
 
+/** Accesos vigentes (spec 006) de esos usuarios: Map user_id → compra activa que dura más (sin caducidad gana). */
+async function accesosVigentes(ids) {
+  const accesos = new Map();
+  if (!ids.length) return accesos;
+  const { data } = await sb.from('compras').select('user_id, origen, hasta').in('user_id', ids).eq('estado', 'activa');
+  const ahora = new Date();
+  for (const c of data || []) {
+    if (c.hasta && new Date(c.hasta) <= ahora) continue;
+    const prev = accesos.get(c.user_id);
+    if (!prev || !c.hasta || (prev.hasta && new Date(c.hasta) > new Date(prev.hasta))) accesos.set(c.user_id, c);
+  }
+  return accesos;
+}
+
+/** Pestañas del panel, en el orden en que se muestran: clave → [icono, título, función]. */
+function pestanasAdmin() {
+  return esPrincipal()
+    ? {
+      resumen: ['grafico', 'Resumen', adminResumen],
+      usuarios: ['usuarios', 'Usuarios', adminUsuarios],
+      altas: ['perfil', 'Altas nuevas', adminAltas],
+      admins: ['escudo', 'Administradores', adminAdmins],
+      resultados: ['historial', 'Resultados', adminResultados],
+      banco: ['banco', 'Banco de preguntas', adminBanco],
+    }
+    : {
+      resumen: ['grafico', 'Resumen', adminResumen],
+      usuarios: ['usuarios', 'Mis usuarios', adminUsuarios],
+      resultados: ['historial', 'Resultados', adminResultados],
+    };
+}
+
 function pantallaAdmin(pestana = 'resumen') {
   if (!esAdmin()) return pantallaInicio();
-  const tabs = esPrincipal()
-    ? { resumen: ['grafico', 'Resumen'], altas: ['perfil', 'Altas nuevas'], admins: ['usuarios', 'Administradores'],
-      usuarios: ['usuarios', 'Usuarios'], resultados: ['historial', 'Resultados'], banco: ['banco', 'Banco de preguntas'] }
-    : { resumen: ['grafico', 'Resumen'], usuarios: ['usuarios', 'Mis usuarios'], resultados: ['historial', 'Resultados'] };
+  const tabs = pestanasAdmin();
   if (!tabs[pestana]) pestana = 'resumen';
   const cont = h('div');
   const zonaMfa = h('div');
@@ -1636,17 +1677,17 @@ function pantallaAdmin(pestana = 'resumen') {
   // Se comprueba ANTES de cargar nada: con la fase B activa, sin sesión verificada no se pide ningún dato.
   nivelVerificacion().then(aal => {
     if (!zonaMfa.isConnected) return;
-    const verificada = aal.currentLevel === 'aal2';
-    if (!verificada && esPrincipal()) {
+    if (aal.currentLevel !== 'aal2' && esPrincipal()) {
       zonaMfa.replaceChildren(h('div', { class: 'alert error', style: 'margin-bottom:16px' },
         'El panel del administrador principal exige la verificación en dos pasos. Actívala en Mi cuenta y vuelve a entrar.',
         ' ', h('button', { class: 'btn link', type: 'button', onclick: pantallaPerfil }, 'Ir a Mi cuenta')));
       cont.replaceChildren(); return;
     }
-    ({ resumen: adminResumen, altas: adminAltas, admins: adminAdmins, usuarios: adminUsuarios,
-      resultados: adminResultados, banco: adminBanco })[pestana](cont);
+    tabs[pestana][2](cont);
   });
 }
+
+/* --- pestaña Resumen --- */
 
 async function adminResumen(cont) {
   cont.replaceChildren(h('p', { class: 'muted' }, 'Cargando…'));
@@ -1655,66 +1696,42 @@ async function adminResumen(cont) {
   const s = data || {};
   const stat = (n, l, cls = '') => h('div', { class: 'stat ' + cls }, h('div', { class: 'stat-num' }, (n ?? '—').toLocaleString('es-ES')), h('div', { class: 'stat-label' }, l));
   cont.replaceChildren(...[
-    h('section', { class: 'stats' },
-      stat(s.usuarios, esPrincipal() ? 'Usuarios registrados' : 'Cuentas (tú y tus invitados)'), stat(s.usuarios_activos, 'Cuentas activas', 'ok'),
-      stat(s.nuevos_7d, 'Nuevos esta semana'), stat(s.activos_7d, 'Han hecho tests esta semana'),
-      stat(s.tests_total, 'Tests terminados'), stat(s.tests_7d, 'Tests esta semana'),
-      stat(s.aprobados_pct == null ? '—' : `${fmt(s.aprobados_pct)}%`, 'Simulacros aprobados'),
-      esPrincipal() ? stat(s.admins, 'Administradores') : null),
+    h('section', { class: 'card' }, h('h2', {}, 'Cuentas'),
+      h('div', { class: 'stats' },
+        stat(s.usuarios, esPrincipal() ? 'Usuarios registrados' : 'Cuentas (tú y tus invitados)'),
+        stat(s.usuarios_activos, 'Cuentas activas', 'ok'),
+        stat(s.nuevos_7d, 'Nuevos esta semana'),
+        esPrincipal() ? stat(s.admins, 'Administradores') : null)),
+    h('section', { class: 'card' }, h('h2', {}, 'Tests'),
+      h('div', { class: 'stats' },
+        stat(s.tests_total, 'Tests terminados'),
+        stat(s.tests_7d, 'Tests esta semana'),
+        stat(s.activos_7d, 'Personas que han hecho tests esta semana'),
+        stat(s.aprobados_pct == null ? '—' : `${fmt(s.aprobados_pct)}%`, 'Simulacros aprobados'))),
     esPrincipal() ? null : h('p', { class: 'muted small' }, 'Datos tuyos y de los usuarios que has invitado.'),
   ].filter(Boolean));
 }
 
-async function adminUsuarios(cont, { q = '', pagina = 0 } = {}) {
+/* --- pestaña Usuarios --- */
+
+async function adminUsuarios(cont, { q = '', pagina = 0, invitar = false } = {}) {
   const POR_PAGINA = 25;
+  const recargar = (cambios = {}) => adminUsuarios(cont, { q, pagina, ...cambios });
   const buscar = h('input', { id: 'buscar-usuario', type: 'search', placeholder: 'Buscar por correo o nombre', value: q, autocomplete: 'off' });
   const lista = h('div', {}, h('p', { class: 'muted' }, 'Cargando…'));
-  const invEmail = h('input', { id: 'inv-email', type: 'email', placeholder: 'correo@ejemplo.com', autocomplete: 'off' });
-  const invNombre = h('input', { id: 'inv-nombre', type: 'text', placeholder: 'Nombre', maxlength: 80 });
-  const invNota = h('input', { id: 'inv-nota', type: 'text', maxlength: 300,
-    placeholder: esPrincipal() ? 'Nota (opcional)' : '¿Quién es? Lo verá el administrador principal' });
   const zonaTope = h('p', { class: 'muted small' });
-  const btnInv = h('button', { class: 'btn', type: 'submit' }, 'Enviar invitación');
+  const tarjetaInvitar = formularioInvitar(zonaTope, () => recargar());
+  tarjetaInvitar.classList.toggle('hidden', !invitar);
   cont.replaceChildren(
     h('form', {
-      class: 'toolbar', onsubmit: e => { e.preventDefault(); adminUsuarios(cont, { q: buscar.value.trim(), pagina: 0 }); },
-    }, h('span', { class: 'field-input grow' }, buscar), h('button', { class: 'btn primary', type: 'submit' }, 'Buscar')),
-    h('section', { class: 'card' }, lista),
-    h('section', { class: 'card' }, h('h2', {}, 'Invitar a un usuario'),
-      h('p', { class: 'muted small' }, 'Envía la invitación por correo o copia un enlace para mandarlo tú (no gasta el cupo de correos). '
-        + 'La persona invitada entra en la versión de prueba hasta que le des acceso.'),
-      zonaTope,
-      h('form', {
-        class: 'toolbar', onsubmit: async e => {
-          e.preventDefault();
-          const email = invEmail.value.trim().toLowerCase();
-          if (!correoValido(email)) return toast('Escribe un correo válido.');
-          botonCargando(btnInv, true, 'Enviando…');
-          try {
-            await llamarAdmin({ accion: 'invitar', email, nombre: invNombre.value.trim(), nota: invNota.value.trim(), redirectTo: redirectApp() });
-            toast(`Invitación enviada a ${email}.`); invEmail.value = ''; invNombre.value = ''; invNota.value = '';
-            adminUsuarios(cont, { q, pagina });
-          }
-          catch (err) {
-            const txt = traducirError(err);
-            toast(/correos en la última hora/.test(txt) ? `${txt} Mientras tanto, usa "Copiar enlace".` : txt, 7000);
-          }
-          botonCargando(btnInv, false);
-        },
-      }, h('span', { class: 'field-input grow' }, invEmail), h('span', { class: 'field-input grow' }, invNombre),
-      h('span', { class: 'field-input grow' }, invNota), btnInv,
-      h('button', {
-        class: 'btn', type: 'button', id: 'btn-copiar-enlace',
-        onclick: async ev => {
-          const email = invEmail.value.trim().toLowerCase();
-          if (!correoValido(email)) return toast('Escribe un correo válido.');
-          botonCargando(ev.currentTarget, true, 'Generando…');
-          const b = ev.currentTarget;
-          try { await pedirEnlace(email, invNombre.value.trim(), invNota.value.trim()); invEmail.value = ''; invNombre.value = ''; invNota.value = ''; }
-          catch (err) { toast(traducirError(err), 7000); }
-          botonCargando(b, false);
-        },
-      }, 'Copiar enlace'))));
+      class: 'toolbar', onsubmit: e => { e.preventDefault(); recargar({ q: buscar.value.trim(), pagina: 0 }); },
+    }, h('span', { class: 'field-input grow' }, buscar), h('button', { class: 'btn', type: 'submit' }, 'Buscar'),
+    h('button', {
+      class: 'btn primary', type: 'button',
+      onclick: () => { if (!tarjetaInvitar.classList.toggle('hidden')) tarjetaInvitar.querySelector('input').focus(); },
+    }, 'Invitar usuario')),
+    tarjetaInvitar,
+    h('section', { class: 'card' }, lista));
 
   let consulta = sb.from('perfiles').select('id, email, nombre, rol, activo, creado, ultimo_acceso, principal, invitado_por, revision', { count: 'exact' })
     .order('creado', { ascending: false }).range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
@@ -1722,207 +1739,194 @@ async function adminUsuarios(cont, { q = '', pagina = 0 } = {}) {
   if (limpio) consulta = consulta.or(`email.ilike.%${limpio}%,nombre.ilike.%${limpio}%`);
   const { data, error, count } = await consulta;
   if (error) { lista.replaceChildren(aviso('error', traducirError(error))); return; }
-  // Accesos vigentes de los usuarios de esta página (spec 006).
-  const accesos = new Map();
-  if (data.length) {
-    const { data: cs } = await sb.from('compras').select('user_id, origen, hasta')
-      .in('user_id', data.map(u => u.id)).eq('estado', 'activa');
-    for (const c of cs || []) {
-      if (c.hasta && new Date(c.hasta) <= new Date()) continue;
-      const prev = accesos.get(c.user_id);
-      if (!prev || !c.hasta || (prev.hasta && new Date(c.hasta) > new Date(prev.hasta))) accesos.set(c.user_id, c);
-    }
-  }
-  const dispositivos = new Map();
-  if (data.length) {
-    const { data: ds } = await sb.rpc('dispositivos_de', { p_usuarios: data.map(u => u.id) });
-    for (const d of ds || []) { if (!dispositivos.has(d.user_id)) dispositivos.set(d.user_id, []); dispositivos.get(d.user_id).push(d); }
-  }
-  const textoDispositivoDe = u => {
-    const ds = dispositivos.get(u.id) || [];
-    if (!ds.length) return 'Sin sesión abierta';
-    const d = ds[0];
-    const extra = ds.length > 1 ? ` (+${ds.length - 1})` : '';
-    return `Sesión abierta: ${resumirNavegador(d.navegador)} · activo ${fechaES(d.ultima_actividad, true)}${extra}`;
-  };
-  const nombresAdmin = new Map();
-  if (esPrincipal()) {
-    const { data: admins } = await sb.from('perfiles').select('id, email, nombre').eq('rol', 'admin');
-    for (const a of admins || []) nombresAdmin.set(a.id, a.nombre || a.email);
-  } else {
-    // Tope de invitados en prueba (spec 008): lo comprueba también el servidor.
-    const { data: mios } = await sb.from('perfiles').select('id').eq('invitado_por', usuario.id).eq('activo', true);
-    const ids = (mios || []).map(u => u.id);
-    let conAcceso = 0;
-    if (ids.length) {
-      const { data: cs } = await sb.from('compras').select('user_id, hasta').in('user_id', ids).eq('estado', 'activa');
-      conAcceso = new Set((cs || []).filter(c => !c.hasta || new Date(c.hasta) > new Date()).map(c => c.user_id)).size;
-    }
-    const enPrueba = ids.length - conAcceso;
-    zonaTope.replaceChildren(`Invitados en versión de prueba: ${enPrueba} de 10. `,
-      enPrueba >= 10 ? h('strong', {}, 'Has llegado al máximo: da acceso o desactiva alguno para invitar a más.') : '');
-  }
-  const textoAccesoDe = u => {
-    if (u.rol === 'admin') return 'Acceso completo (admin)';
-    const c = accesos.get(u.id);
-    if (!c) return 'Versión de prueba';
-    return c.hasta ? `Acceso hasta ${fechaES(c.hasta)}` : 'Acceso sin caducidad';
-  };
 
-  const accion = async (texto, body, peligro = false) => {
-    if (!(await confirmar(texto, 'Confirmar', 'Cancelar', peligro))) return;
-    try { await llamarAdmin(body); toast('Hecho.'); adminUsuarios(cont, { q, pagina }); } catch (e) { toast(traducirError(e)); }
-  };
-  const filas = data.map(u => {
-    const yo = u.id === usuario.id;
-    return h('div', { class: 'user-row' + (u.activo ? '' : ' inactive') },
-      h('div', { class: 'user-avatar' }, (u.nombre || u.email).slice(0, 1).toUpperCase()),
-      h('div', { class: 'user-main' },
-        h('div', { class: 'user-name' }, u.nombre || 'Sin nombre', yo ? h('span', { class: 'muted small' }, ' (tú)') : null),
-        h('div', { class: 'muted small ellipsis' }, u.email),
-        h('div', { class: 'muted small' }, `Alta ${fechaES(u.creado)} · último acceso ${fechaES(u.ultimo_acceso)}`),
-        h('div', { class: 'muted small' }, textoDispositivoDe(u)),
-        esPrincipal() && u.rol === 'usuario'
-          ? h('div', { class: 'muted small' }, `Invitado por: ${u.invitado_por ? (nombresAdmin.get(u.invitado_por) || 'un administrador') : 'nadie (registro antiguo)'}`)
-          : null),
-      h('div', { class: 'user-tags' },
-        h('span', { class: 'pill ' + (u.rol === 'admin' ? 'pill-admin' : '') }, u.principal ? 'Principal' : u.rol === 'admin' ? 'Admin' : 'Usuario'),
-        u.revision === 'pendiente' && esPrincipal() ? h('span', { class: 'pill pill-bad' }, 'Sin revisar') : null,
-        h('span', { class: 'pill ' + (u.activo ? 'pill-ok' : 'pill-bad') }, u.activo ? 'Activo' : 'Desactivado'),
-        h('span', { class: 'pill ' + (u.rol === 'admin' || accesos.has(u.id) ? 'pill-ok' : '') }, textoAccesoDe(u))),
-      h('div', { class: 'user-actions' },
-        u.rol === 'admin' ? null : h('button', {
-          class: 'btn sm primary', type: 'button',
-          onclick: () => darAcceso(u, () => adminUsuarios(cont, { q, pagina })),
-        }, accesos.has(u.id) ? 'Cambiar acceso' : 'Dar acceso'),
-        u.rol === 'admin' || !accesos.has(u.id) ? null : h('button', {
-          class: 'btn sm', type: 'button',
-          onclick: async () => {
-            if (!(await confirmar(`¿Quitar el acceso completo a ${u.email}? Volverá a la versión de prueba (conserva sus resultados).`, 'Quitar acceso', 'Cancelar', true))) return;
-            const { error: e } = await sb.from('compras').update({ estado: 'revocada' }).eq('user_id', u.id).eq('estado', 'activa');
-            if (e) return toast(traducirError(e));
-            toast('Acceso quitado.'); adminUsuarios(cont, { q, pagina });
-          },
-        }, 'Quitar acceso'),
-        yo || !(dispositivos.get(u.id) || []).length ? null : h('button', {
-          class: 'btn sm', type: 'button',
-          onclick: async () => {
-            if (!(await confirmar(`¿Cerrar la sesión de ${u.email}? Tendrá que volver a iniciar sesión (su cuenta sigue activa).`, 'Cerrar sesión'))) return;
-            const { error: e } = await sb.rpc('cerrar_dispositivos_de', { p_usuario: u.id });
-            if (e) return toast(traducirError(e));
-            toast('Sesión cerrada. Saldrá de la app en unos minutos.'); adminUsuarios(cont, { q, pagina });
-          },
-        }, 'Cerrar su sesión'),
-        !esPrincipal() || u.principal ? null : h('button', {
-          class: 'btn sm', type: 'button', disabled: yo,
-          onclick: () => accion(u.rol === 'admin'
-            ? `¿Quitar el rol de administrador a ${u.email}? Sus usuarios pasarán a ti.`
-            : `¿Hacer administrador a ${u.email}? Podrá invitar usuarios y gestionar solo a los suyos.`,
-          { accion: 'rol', id: u.id, rol: u.rol === 'admin' ? 'usuario' : 'admin' }),
-        }, u.rol === 'admin' ? 'Quitar admin' : 'Hacer admin'),
-        h('button', {
-          class: 'btn sm', type: 'button', disabled: yo || u.principal,
-          onclick: () => accion(u.activo ? `¿Desactivar a ${u.email}? No podrá iniciar sesión.` : `¿Reactivar a ${u.email}?`,
-            { accion: 'activo', id: u.id, activo: !u.activo }, u.activo),
-        }, u.activo ? 'Desactivar' : 'Activar'),
-        h('button', {
-          class: 'btn sm', type: 'button',
-          onclick: async () => {
-            if (!(await confirmar(`¿Enviar a ${u.email} un enlace para cambiar la contraseña?`, 'Enviar'))) return;
-            const captchaToken = await pedirCaptcha();
-            if (!captchaToken) return;
-            const { error: e2 } = await sb.auth.resetPasswordForEmail(u.email, { redirectTo: redirectApp(), captchaToken });
-            toast(e2 ? traducirError(e2) : 'Enlace enviado.');
-          },
-        }, 'Enviar recuperación'),
-        h('button', {
-          class: 'btn sm', type: 'button', disabled: yo || !u.activo,
-          onclick: async ev => {
-            const b = ev.currentTarget; botonCargando(b, true, 'Generando…');
-            try { await pedirEnlace(u.email); } catch (err) { toast(traducirError(err), 7000); }
-            botonCargando(b, false);
-          },
-        }, 'Copiar enlace de acceso'),
-        !esPrincipal() ? null : h('button', {
-          class: 'btn sm', type: 'button', disabled: yo,
-          onclick: () => accion(`¿Quitar la verificación en dos pasos de ${u.email}? Podrá entrar solo con su contraseña y, si es administrador, tendrá que volver a activarla para usar el panel.`,
-            { accion: 'quitar_mfa', id: u.id }, true),
-        }, 'Quitar verificación en dos pasos'),
-        !esPrincipal() ? null : h('button', {
-          class: 'btn sm danger', type: 'button', disabled: yo || u.rol === 'admin',
-          onclick: () => accion(`¿Eliminar la cuenta de ${u.email} y todos sus resultados? No se puede deshacer.`, { accion: 'eliminar', id: u.id }, true),
-        }, 'Eliminar')));
-  });
+  const ids = data.map(u => u.id);
+  const [accesos, dispositivos, nombresAdmin] = await Promise.all([
+    accesosVigentes(ids), dispositivosDe(ids), esPrincipal() ? nombresDeAdmins() : new Map(),
+  ]);
+  if (!esPrincipal()) pintarTopeInvitados(zonaTope);
+
+  const ctx = { accesos, dispositivos, nombresAdmin, recargar };
   const paginas = Math.max(1, Math.ceil((count || 0) / POR_PAGINA));
   lista.replaceChildren(
     h('div', { class: 'spread' }, h('h2', {}, `${(count || 0).toLocaleString('es-ES')} usuarios`), h('span', { class: 'muted small' }, `Página ${pagina + 1} de ${paginas}`)),
-    ...(filas.length ? filas : [h('p', { class: 'empty' }, 'No hay usuarios con esa búsqueda.')]),
-    h('div', { class: 'row end' },
-      h('button', { class: 'btn', type: 'button', disabled: pagina === 0, onclick: () => adminUsuarios(cont, { q, pagina: pagina - 1 }) }, 'Anterior'),
-      h('button', { class: 'btn', type: 'button', disabled: pagina + 1 >= paginas, onclick: () => adminUsuarios(cont, { q, pagina: pagina + 1 }) }, 'Siguiente')));
+    ...(data.length ? data.map(u => filaUsuario(u, ctx)) : [h('p', { class: 'empty' }, 'No hay usuarios con esa búsqueda.')]),
+    paginas > 1 ? h('div', { class: 'row end' },
+      h('button', { class: 'btn', type: 'button', disabled: pagina === 0, onclick: () => recargar({ pagina: pagina - 1 }) }, 'Anterior'),
+      h('button', { class: 'btn', type: 'button', disabled: pagina + 1 >= paginas, onclick: () => recargar({ pagina: pagina + 1 }) }, 'Siguiente')) : null);
 }
 
-/** Resumen legible del navegador de una sesión (sin IP ni datos identificativos). */
-function resumirNavegador(ua = '') {
-  const so = /android/i.test(ua) ? 'Android' : /iphone|ipad|ipod/i.test(ua) ? 'iPhone/iPad'
-    : /windows/i.test(ua) ? 'Windows' : /mac os/i.test(ua) ? 'Mac' : /linux/i.test(ua) ? 'Linux' : 'Dispositivo';
-  const app = /; wv\)/.test(ua) ? 'app instalada (APK)' : /edg\//i.test(ua) ? 'Edge' : /firefox/i.test(ua) ? 'Firefox'
-    : /chrome|crios/i.test(ua) ? 'Chrome' : /safari/i.test(ua) ? 'Safari' : 'navegador';
-  return `${so} · ${app}`;
-}
-
-/** Dar o cambiar el acceso completo de un usuario (spec 006). Revoca los accesos anteriores y crea uno nuevo. */
-function darAcceso(u, alTerminar) {
-  const sel = h('select', { id: 'acceso-plazo' },
-    h('option', { value: '1' }, '1 mes'), h('option', { value: '3' }, '3 meses'),
-    h('option', { value: '6', selected: true }, '6 meses'), h('option', { value: '12' }, '12 meses'),
-    h('option', { value: '0' }, 'Sin caducidad'));
-  const nota = h('input', { id: 'acceso-nota', type: 'text', maxlength: 200, placeholder: 'Opcional: motivo, pago en mano…' });
-  const btnOk = h('button', { class: 'btn primary', type: 'button' }, 'Dar acceso');
-  const cerrar = () => capa.remove();
-  btnOk.addEventListener('click', async () => {
-    const meses = Number(sel.value);
-    let hasta = null;
-    if (meses) { const d = new Date(); d.setMonth(d.getMonth() + meses); hasta = d.toISOString(); }
-    botonCargando(btnOk, true, 'Guardando…');
-    const { error: e1 } = await sb.from('compras').update({ estado: 'revocada' })
-      .eq('user_id', u.id).eq('estado', 'activa').eq('origen', 'admin');
-    const { error: e2 } = e1 ? { error: e1 } : await sb.from('compras').insert({
-      user_id: u.id, origen: 'admin', hasta, nota: nota.value.trim() || null, creado_por: usuario.id,
-    });
-    if (e2) { botonCargando(btnOk, false); return toast(traducirError(e2), 7000); }
-    cerrar();
-    toast(meses ? `Acceso completo hasta el ${fechaES(hasta)}.` : 'Acceso completo sin caducidad.');
-    alTerminar();
+/** Tarjeta "Invitar a un usuario" (oculta hasta pulsar "Invitar usuario"). */
+function formularioInvitar(zonaTope, alTerminar) {
+  const email = h('input', { id: 'inv-email', type: 'email', placeholder: 'correo@ejemplo.com', autocomplete: 'off' });
+  const nombre = h('input', { id: 'inv-nombre', type: 'text', placeholder: 'Nombre', maxlength: 80 });
+  const nota = h('input', { id: 'inv-nota', type: 'text', maxlength: 300,
+    placeholder: esPrincipal() ? 'Opcional' : '¿Quién es? Lo verá el administrador principal' });
+  const leer = () => ({ email: email.value.trim().toLowerCase(), nombre: nombre.value.trim(), nota: nota.value.trim() });
+  const limpiar = () => { email.value = ''; nombre.value = ''; nota.value = ''; };
+  const btnCorreo = h('button', { class: 'btn primary', type: 'submit' }, 'Enviar por correo');
+  const btnEnlace = h('button', { class: 'btn', type: 'button', id: 'btn-copiar-enlace' }, 'Copiar enlace');
+  btnEnlace.addEventListener('click', async () => {
+    const d = leer();
+    if (!correoValido(d.email)) return toast('Escribe un correo válido.');
+    botonCargando(btnEnlace, true, 'Generando…');
+    try { await pedirEnlace(d.email, d.nombre, d.nota); limpiar(); } catch (err) { toast(traducirError(err), 7000); }
+    botonCargando(btnEnlace, false);
   });
-  const capa = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
-    h('div', { class: 'card modal-card' },
-      h('h2', {}, 'Dar acceso completo'),
-      h('p', { class: 'muted small' }, u.email),
-      h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Durante'), h('span', { class: 'field-input' }, sel)),
-      h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Nota'), h('span', { class: 'field-input' }, nota)),
-      h('p', { class: 'muted small' }, 'Lo verá la próxima vez que abra la app (o en menos de 30 minutos si ya la tiene abierta).'),
-      h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: cerrar }, 'Cancelar'), btnOk)));
-  document.body.append(capa);
-  sel.focus();
+  const campoInv = (etiqueta, input) => h('label', { class: 'field' }, h('span', { class: 'field-label' }, etiqueta), h('span', { class: 'field-input' }, input));
+  return h('section', { class: 'card card-accent' },
+    h('h2', {}, 'Invitar a un usuario'),
+    h('p', { class: 'muted small' }, 'Entra en la versión de prueba hasta que le des acceso. '
+      + '"Copiar enlace" te da un enlace para mandarlo tú y no gasta el cupo de correos.'),
+    zonaTope,
+    h('form', {
+      onsubmit: async e => {
+        e.preventDefault();
+        const d = leer();
+        if (!correoValido(d.email)) return toast('Escribe un correo válido.');
+        botonCargando(btnCorreo, true, 'Enviando…');
+        try {
+          await llamarAdmin({ accion: 'invitar', ...d, redirectTo: redirectApp() });
+          toast(`Invitación enviada a ${d.email}.`); limpiar(); alTerminar();
+        } catch (err) {
+          const txt = traducirError(err);
+          toast(/correos en la última hora/.test(txt) ? `${txt} Mientras tanto, usa "Copiar enlace".` : txt, 7000);
+        }
+        botonCargando(btnCorreo, false);
+      },
+    },
+    h('div', { class: 'grid-campos' }, campoInv('Correo', email), campoInv('Nombre', nombre), campoInv('Nota', nota)),
+    h('div', { class: 'row end' }, btnEnlace, btnCorreo)));
 }
 
-/** Pide una nota opcional. Devuelve el texto ('' si vacío) o null si se cancela. */
-function pedirNota(titulo, mensaje, aceptar, peligro = false) {
-  return new Promise(resolve => {
-    const input = h('textarea', { id: 'nota-texto', rows: 3, maxlength: 300, placeholder: 'Nota (opcional)' });
-    const cerrar = v => { capa.remove(); resolve(v); };
-    const capa = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
-      h('div', { class: 'card modal-card' },
-        h('h2', {}, titulo), h('p', { class: 'small' }, mensaje),
-        h('label', { class: 'field' }, h('span', { class: 'field-input' }, input)),
-        h('div', { class: 'row end' },
-          h('button', { class: 'btn', type: 'button', onclick: () => cerrar(null) }, 'Cancelar'),
-          h('button', { class: 'btn ' + (peligro ? 'danger-solid' : 'primary'), type: 'button', onclick: () => cerrar(input.value.trim()) }, aceptar))));
-    document.body.append(capa);
-    input.focus();
-  });
+/** Sesiones abiertas de esos usuarios: Map user_id → [dispositivos], el más reciente primero. */
+async function dispositivosDe(ids) {
+  const mapa = new Map();
+  if (!ids.length) return mapa;
+  const { data } = await sb.rpc('dispositivos_de', { p_usuarios: ids });
+  for (const d of data || []) { if (!mapa.has(d.user_id)) mapa.set(d.user_id, []); mapa.get(d.user_id).push(d); }
+  return mapa;
 }
+
+/** Nombre visible de cada administrador (para "Invitado por"). Solo el principal. */
+async function nombresDeAdmins() {
+  const { data } = await sb.from('perfiles').select('id, email, nombre').eq('rol', 'admin');
+  return new Map((data || []).map(a => [a.id, a.nombre || a.email]));
+}
+
+/** Tope de invitados en prueba de un administrador no principal (spec 008): lo comprueba también el servidor. */
+async function pintarTopeInvitados(zona) {
+  const { data } = await sb.from('perfiles').select('id').eq('invitado_por', usuario.id).eq('activo', true);
+  const ids = (data || []).map(u => u.id);
+  const enPrueba = ids.length - (await accesosVigentes(ids)).size;
+  zona.replaceChildren(`Invitados en versión de prueba: ${enPrueba} de 10. `,
+    enPrueba >= 10 ? h('strong', {}, 'Has llegado al máximo: da acceso o desactiva alguno para invitar a más.') : '');
+}
+
+/** Una persona en la lista de Usuarios: datos, etiquetas, acción principal y menú "Más acciones". */
+function filaUsuario(u, { accesos, dispositivos, nombresAdmin, recargar }) {
+  const yo = u.id === usuario.id;
+  const acceso = accesos.get(u.id);
+  const sesiones = dispositivos.get(u.id) || [];
+  const textoAcceso = u.rol === 'admin' ? 'Acceso completo (admin)'
+    : !acceso ? 'Versión de prueba' : acceso.hasta ? `Acceso hasta ${fechaES(acceso.hasta)}` : 'Acceso sin caducidad';
+  const textoSesion = !sesiones.length ? 'Sin sesión abierta'
+    : `Sesión abierta: ${resumirNavegador(sesiones[0].navegador)} · activo ${fechaES(sesiones[0].ultima_actividad, true)}`
+      + (sesiones.length > 1 ? ` (+${sesiones.length - 1})` : '');
+
+  const accion = async (texto, body, peligro = false) => {
+    if (!(await confirmar(texto, 'Confirmar', 'Cancelar', peligro))) return;
+    try { await llamarAdmin(body); toast('Hecho.'); recargar(); } catch (e) { toast(traducirError(e)); }
+  };
+
+  // Menú "Más acciones", por grupos. Solo aparece lo que se puede hacer con esta persona.
+  const grupos = [
+    ['Acceso', [
+      u.rol !== 'admin' && acceso && ['Quitar acceso', async () => {
+        if (!(await confirmar(`¿Quitar el acceso completo a ${u.email}? Volverá a la versión de prueba (conserva sus resultados).`, 'Quitar acceso', 'Cancelar', true))) return;
+        const { error } = await sb.from('compras').update({ estado: 'revocada' }).eq('user_id', u.id).eq('estado', 'activa');
+        if (error) return toast(traducirError(error));
+        toast('Acceso quitado.'); recargar();
+      }],
+    ]],
+    ['Contraseña y sesión', [
+      ['Enviar recuperación de contraseña', async () => {
+        if (!(await confirmar(`¿Enviar a ${u.email} un enlace para cambiar la contraseña?`, 'Enviar'))) return;
+        const captchaToken = await pedirCaptcha();
+        if (!captchaToken) return;
+        const { error } = await sb.auth.resetPasswordForEmail(u.email, { redirectTo: redirectApp(), captchaToken });
+        toast(error ? traducirError(error) : 'Enlace enviado.');
+      }],
+      !yo && u.activo && ['Copiar enlace de acceso', async () => {
+        toast('Generando enlace…');
+        try { await pedirEnlace(u.email); } catch (err) { toast(traducirError(err), 7000); }
+      }],
+      !yo && sesiones.length && ['Cerrar su sesión', async () => {
+        if (!(await confirmar(`¿Cerrar la sesión de ${u.email}? Tendrá que volver a iniciar sesión (su cuenta sigue activa).`, 'Cerrar sesión'))) return;
+        const { error } = await sb.rpc('cerrar_dispositivos_de', { p_usuario: u.id });
+        if (error) return toast(traducirError(error));
+        toast('Sesión cerrada. Saldrá de la app en unos minutos.'); recargar();
+      }],
+      !yo && esPrincipal() && ['Quitar verificación en dos pasos', () => accion(
+        `¿Quitar la verificación en dos pasos de ${u.email}? Podrá entrar solo con su contraseña y, si es administrador, tendrá que volver a activarla para usar el panel.`,
+        { accion: 'quitar_mfa', id: u.id }, true)],
+    ]],
+    ['Cuenta', [
+      !yo && esPrincipal() && !u.principal && [u.rol === 'admin' ? 'Quitar rol de administrador' : 'Hacer administrador', () => accion(
+        u.rol === 'admin'
+          ? `¿Quitar el rol de administrador a ${u.email}? Sus usuarios pasarán a ti.`
+          : `¿Hacer administrador a ${u.email}? Podrá invitar usuarios y gestionar solo a los suyos.`,
+        { accion: 'rol', id: u.id, rol: u.rol === 'admin' ? 'usuario' : 'admin' })],
+      !yo && !u.principal && [u.activo ? 'Desactivar cuenta' : 'Reactivar cuenta', () => accion(
+        u.activo ? `¿Desactivar a ${u.email}? No podrá iniciar sesión.` : `¿Reactivar a ${u.email}?`,
+        { accion: 'activo', id: u.id, activo: !u.activo }, u.activo)],
+      !yo && esPrincipal() && u.rol !== 'admin' && ['Eliminar cuenta', () => accion(
+        `¿Eliminar la cuenta de ${u.email} y todos sus resultados? No se puede deshacer.`, { accion: 'eliminar', id: u.id }, true), true],
+    ]],
+  ];
+
+  return h('div', { class: 'user-row' + (u.activo ? '' : ' inactive') },
+    h('div', { class: 'user-avatar' }, (u.nombre || u.email).slice(0, 1).toUpperCase()),
+    h('div', { class: 'user-main' },
+      h('div', { class: 'user-name' }, u.nombre || 'Sin nombre', yo ? h('span', { class: 'muted small' }, ' (tú)') : null),
+      h('div', { class: 'muted small ellipsis' }, u.email),
+      h('div', { class: 'muted small' }, `Alta ${fechaES(u.creado)} · último acceso ${fechaES(u.ultimo_acceso)}`),
+      h('div', { class: 'muted small' }, textoSesion),
+      esPrincipal() && u.rol === 'usuario'
+        ? h('div', { class: 'muted small' }, `Invitado por: ${u.invitado_por ? (nombresAdmin.get(u.invitado_por) || 'un administrador') : 'nadie (registro antiguo)'}`)
+        : null),
+    h('div', { class: 'user-tags' },
+      h('span', { class: 'pill ' + (u.rol === 'admin' ? 'pill-admin' : '') }, u.principal ? 'Principal' : u.rol === 'admin' ? 'Admin' : 'Usuario'),
+      u.revision === 'pendiente' && esPrincipal() ? h('span', { class: 'pill pill-bad' }, 'Sin revisar') : null,
+      h('span', { class: 'pill ' + (u.activo ? 'pill-ok' : 'pill-bad') }, u.activo ? 'Activo' : 'Desactivado'),
+      h('span', { class: 'pill ' + (u.rol === 'admin' || acceso ? 'pill-ok' : '') }, textoAcceso)),
+    h('div', { class: 'user-actions' },
+      u.rol === 'admin' ? null : h('button', {
+        class: 'btn sm primary', type: 'button', onclick: () => darAcceso(u, recargar),
+      }, acceso ? 'Cambiar acceso' : 'Dar acceso'),
+      menuAcciones(grupos)));
+}
+
+/** Botón "Más acciones" con un menú desplegable. grupos: [[título, [[texto, fn, peligro?] | falsy, …]], …]. */
+function menuAcciones(grupos) {
+  const visibles = grupos.map(([t, items]) => [t, items.filter(Boolean)]).filter(([, items]) => items.length);
+  if (!visibles.length) return null;
+  const menu = h('div', { class: 'menu hidden', role: 'menu' },
+    ...visibles.flatMap(([titulo, items], i) => [
+      i ? h('hr') : null,
+      h('div', { class: 'menu-titulo' }, titulo),
+      ...items.map(([texto, fn, peligro]) => h('button', {
+        type: 'button', role: 'menuitem', class: peligro ? 'menu-danger' : '', onclick: () => { cerrarMenus(); fn(); },
+      }, texto)),
+    ]).filter(Boolean));
+  const boton = h('button', {
+    class: 'btn sm', type: 'button', 'aria-haspopup': 'menu',
+    onclick: e => { e.stopPropagation(); const abierto = !menu.classList.contains('hidden'); cerrarMenus(); menu.classList.toggle('hidden', abierto); },
+  }, 'Más acciones ▾');
+  return h('span', { class: 'menu-ancla' }, boton, menu);
+}
+
+/* --- pestaña Altas nuevas (solo principal) --- */
 
 /** Bandeja del principal (spec 008): altas que aún no ha revisado. */
 async function adminAltas(cont) {
@@ -1937,11 +1941,7 @@ async function adminAltas(cont) {
     const { data: as } = await sb.from('perfiles').select('id, email, nombre').in('id', ids);
     for (const a of as || []) admins.set(a.id, a.nombre ? `${a.nombre} (${a.email})` : a.email);
   }
-  const accesos = new Set();
-  if (data.length) {
-    const { data: cs } = await sb.from('compras').select('user_id, hasta').in('user_id', data.map(u => u.id)).eq('estado', 'activa');
-    for (const c of cs || []) if (!c.hasta || new Date(c.hasta) > new Date()) accesos.add(c.user_id);
-  }
+  const accesos = await accesosVigentes(data.map(u => u.id));
   const recargar = () => adminAltas(cont);
   const filas = data.map(u => h('div', { class: 'user-row' + (u.activo ? '' : ' inactive') },
     h('div', { class: 'user-avatar' }, (u.nombre || u.email).slice(0, 1).toUpperCase()),
@@ -1992,6 +1992,8 @@ async function adminAltas(cont) {
     ...(filas.length ? filas : [h('p', { class: 'empty' }, 'No hay altas pendientes.')])));
 }
 
+/* --- pestaña Administradores (solo principal) --- */
+
 /** Panel del principal: cada administrador y sus usuarios. */
 async function adminAdmins(cont) {
   cont.replaceChildren(h('p', { class: 'muted' }, 'Cargando…'));
@@ -2000,7 +2002,7 @@ async function adminAdmins(cont) {
   const num = n => h('td', { class: 'num' }, (n || 0).toLocaleString('es-ES'));
   cont.replaceChildren(h('section', { class: 'card' },
     h('h2', {}, 'Administradores'),
-    h('p', { class: 'muted small' }, 'Para nombrar uno: Usuarios → "Hacer admin". "Conectados" = activos en los últimos 15 minutos.'),
+    h('p', { class: 'muted small' }, 'Para nombrar uno: Usuarios → "Más acciones" → "Hacer administrador". "Conectados" = activos en los últimos 15 minutos.'),
     h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, ...['Administrador', 'Usuarios', 'En prueba', 'Con acceso', 'Desactivados', 'Sin revisar', 'Conectados']
         .map(t => h('th', {}, t)))),
@@ -2011,6 +2013,8 @@ async function adminAdmins(cont) {
         num(a.usuarios), num(a.en_prueba), num(a.con_acceso), num(a.desactivados), num(a.sin_revisar), num(a.conectados))))))));
 }
 
+/* --- pestaña Resultados --- */
+
 async function adminResultados(cont) {
   cont.replaceChildren(h('p', { class: 'muted' }, 'Cargando…'));
   const { data, error } = await sb.from('resultados')
@@ -2020,31 +2024,7 @@ async function adminResultados(cont) {
   cont.replaceChildren(h('section', { class: 'card' }, h('h2', {}, 'Últimos 100 tests'), tablaResultados(data, true)));
 }
 
-function pedirTexto(mensaje, esperado) {
-  return new Promise(resolve => {
-    const input = h('input', { id: 'confirmar-texto', type: 'text', autocomplete: 'off', placeholder: esperado });
-    const cerrar = v => { capa.remove(); resolve(v); };
-    const capa = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
-      h('div', { class: 'card modal-card' },
-        h('p', {}, mensaje),
-        h('label', { class: 'field' }, h('span', { class: 'field-label' }, `Escribe ${esperado} para confirmar`), h('span', { class: 'field-input' }, input)),
-        h('div', { class: 'row end' },
-          h('button', { class: 'btn', type: 'button', onclick: () => cerrar(false) }, 'Cancelar'),
-          h('button', { class: 'btn danger-solid', type: 'button', onclick: () => cerrar(input.value.trim().toUpperCase() === esperado) }, 'Publicar'))));
-    document.body.append(capa);
-    input.focus();
-  });
-}
-
-async function llamarFuncion(nombre, body) {
-  const { data, error } = await sb.functions.invoke(nombre, { body });
-  if (error) {
-    let msg = error.message;
-    try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch { /* sin cuerpo */ }
-    throw new Error(msg);
-  }
-  return data;
-}
+/* --- pestaña Banco de preguntas (solo principal) --- */
 
 async function adminBanco(cont) {
   const zonaCandidato = h('div');
@@ -2138,13 +2118,6 @@ async function adminBanco(cont) {
 
   cont.replaceChildren(
     h('section', { class: 'card' },
-      h('h2', {}, 'Banco en este dispositivo'),
-      h('div', { class: 'stats' },
-        h('div', { class: 'stat' }, h('div', { class: 'stat-num' }, banco.total.toLocaleString('es-ES')), h('div', { class: 'stat-label' }, 'Preguntas')),
-        h('div', { class: 'stat' }, h('div', { class: 'stat-num sm' }, fechaES(banco.fechaFuente)), h('div', { class: 'stat-label' }, 'Fecha de la fuente')),
-        h('div', { class: 'stat' }, h('div', { class: 'stat-num sm mono' }, banco.version), h('div', { class: 'stat-label' }, 'Versión'))),
-      h('div', { class: 'row' }, btnAct)),
-    h('section', { class: 'card' },
       h('h2', {}, 'Publicar un banco nuevo'),
       h('ol', { class: 'steps' },
         h('li', {}, 'Descarga el ZIP de preguntas en .txt que publica el Ministerio.'),
@@ -2152,8 +2125,96 @@ async function adminBanco(cont) {
         h('li', {}, 'Pulsa "Publicar para todos". Se guarda al momento y cada usuario lo recibe al abrir la app. La muestra gratuita se genera sola.')),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: () => input.click() }, 'Subir ZIP'), input)),
     zonaCandidato,
+    h('section', { class: 'card' },
+      h('h2', {}, 'Banco en este dispositivo'),
+      h('div', { class: 'stats' },
+        h('div', { class: 'stat' }, h('div', { class: 'stat-num' }, banco.total.toLocaleString('es-ES')), h('div', { class: 'stat-label' }, 'Preguntas')),
+        h('div', { class: 'stat' }, h('div', { class: 'stat-num sm' }, fechaES(banco.fechaFuente)), h('div', { class: 'stat-label' }, 'Fecha de la fuente')),
+        h('div', { class: 'stat' }, h('div', { class: 'stat-num sm mono' }, banco.version), h('div', { class: 'stat-label' }, 'Versión'))),
+      h('div', { class: 'row' }, btnAct)),
     h('section', { class: 'card' }, zonaVersiones));
   cargarVersiones();
+}
+
+/* --- ventanas y ayudas del panel --- */
+
+/** Dar o cambiar el acceso completo de un usuario (spec 006). Revoca los accesos anteriores y crea uno nuevo. */
+function darAcceso(u, alTerminar) {
+  const sel = h('select', { id: 'acceso-plazo' },
+    h('option', { value: '1' }, '1 mes'), h('option', { value: '3' }, '3 meses'),
+    h('option', { value: '6', selected: true }, '6 meses'), h('option', { value: '12' }, '12 meses'),
+    h('option', { value: '0' }, 'Sin caducidad'));
+  const nota = h('input', { id: 'acceso-nota', type: 'text', maxlength: 200, placeholder: 'Opcional: motivo, pago en mano…' });
+  const btnOk = h('button', { class: 'btn primary', type: 'button' }, 'Dar acceso');
+  const cerrar = () => capa.remove();
+  btnOk.addEventListener('click', async () => {
+    const meses = Number(sel.value);
+    let hasta = null;
+    if (meses) { const d = new Date(); d.setMonth(d.getMonth() + meses); hasta = d.toISOString(); }
+    botonCargando(btnOk, true, 'Guardando…');
+    const { error: e1 } = await sb.from('compras').update({ estado: 'revocada' })
+      .eq('user_id', u.id).eq('estado', 'activa').eq('origen', 'admin');
+    const { error: e2 } = e1 ? { error: e1 } : await sb.from('compras').insert({
+      user_id: u.id, origen: 'admin', hasta, nota: nota.value.trim() || null, creado_por: usuario.id,
+    });
+    if (e2) { botonCargando(btnOk, false); return toast(traducirError(e2), 7000); }
+    cerrar();
+    toast(meses ? `Acceso completo hasta el ${fechaES(hasta)}.` : 'Acceso completo sin caducidad.');
+    alTerminar();
+  });
+  const capa = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+    h('div', { class: 'card modal-card' },
+      h('h2', {}, 'Dar acceso completo'),
+      h('p', { class: 'muted small' }, u.email),
+      h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Durante'), h('span', { class: 'field-input' }, sel)),
+      h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Nota'), h('span', { class: 'field-input' }, nota)),
+      h('p', { class: 'muted small' }, 'Lo verá la próxima vez que abra la app (o en menos de 30 minutos si ya la tiene abierta).'),
+      h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: cerrar }, 'Cancelar'), btnOk)));
+  document.body.append(capa);
+  sel.focus();
+}
+
+/** Pide una nota opcional. Devuelve el texto ('' si vacío) o null si se cancela. */
+function pedirNota(titulo, mensaje, aceptar, peligro = false) {
+  return new Promise(resolve => {
+    const input = h('textarea', { id: 'nota-texto', rows: 3, maxlength: 300, placeholder: 'Nota (opcional)' });
+    const cerrar = v => { capa.remove(); resolve(v); };
+    const capa = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+      h('div', { class: 'card modal-card' },
+        h('h2', {}, titulo), h('p', { class: 'small' }, mensaje),
+        h('label', { class: 'field' }, h('span', { class: 'field-input' }, input)),
+        h('div', { class: 'row end' },
+          h('button', { class: 'btn', type: 'button', onclick: () => cerrar(null) }, 'Cancelar'),
+          h('button', { class: 'btn ' + (peligro ? 'danger-solid' : 'primary'), type: 'button', onclick: () => cerrar(input.value.trim()) }, aceptar))));
+    document.body.append(capa);
+    input.focus();
+  });
+}
+
+/** Pide escribir una palabra para confirmar algo arriesgado (publicar un banco con muchos cambios). */
+function pedirTexto(mensaje, esperado) {
+  return new Promise(resolve => {
+    const input = h('input', { id: 'confirmar-texto', type: 'text', autocomplete: 'off', placeholder: esperado });
+    const cerrar = v => { capa.remove(); resolve(v); };
+    const capa = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+      h('div', { class: 'card modal-card' },
+        h('p', {}, mensaje),
+        h('label', { class: 'field' }, h('span', { class: 'field-label' }, `Escribe ${esperado} para confirmar`), h('span', { class: 'field-input' }, input)),
+        h('div', { class: 'row end' },
+          h('button', { class: 'btn', type: 'button', onclick: () => cerrar(false) }, 'Cancelar'),
+          h('button', { class: 'btn danger-solid', type: 'button', onclick: () => cerrar(input.value.trim().toUpperCase() === esperado) }, 'Publicar'))));
+    document.body.append(capa);
+    input.focus();
+  });
+}
+
+/** Resumen legible del navegador de una sesión (sin IP ni datos identificativos). */
+function resumirNavegador(ua = '') {
+  const so = /android/i.test(ua) ? 'Android' : /iphone|ipad|ipod/i.test(ua) ? 'iPhone/iPad'
+    : /windows/i.test(ua) ? 'Windows' : /mac os/i.test(ua) ? 'Mac' : /linux/i.test(ua) ? 'Linux' : 'Dispositivo';
+  const app = /; wv\)/.test(ua) ? 'app instalada (APK)' : /edg\//i.test(ua) ? 'Edge' : /firefox/i.test(ua) ? 'Firefox'
+    : /chrome|crios/i.test(ua) ? 'Chrome' : /safari/i.test(ua) ? 'Safari' : 'navegador';
+  return `${so} · ${app}`;
 }
 
 /* ---------- arranque ---------- */
