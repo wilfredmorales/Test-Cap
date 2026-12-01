@@ -5,7 +5,7 @@
 // Uso: node scripts/mapa.mjs [--origen=claude|git|ci]  → actualiza MAPA.md
 //      node scripts/mapa.mjs --check                   → falla si MAPA.md no está al día
 //      node scripts/mapa.mjs --impacto [ref]           → qué afecta lo cambiado (por defecto, frente a HEAD)
-//      node scripts/mapa.mjs --estado                  → cuándo actualizó el mapa cada capa (claude, git, manual)
+//      node scripts/mapa.mjs --estado                  → cuándo actualizó el mapa cada capa (claude, vigia, git, manual)
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, extname, dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -264,7 +264,7 @@ function anotarEstado(origen) {
 
 if (arg('estado')) {
   let e = {}; try { e = JSON.parse(readFileSync(ESTADO, 'utf8')); } catch {}
-  for (const c of ['claude', 'git', 'manual']) console.log(`${e[c] ? '✅' : '❌'} ${c.padEnd(7)} ${e[c] ?? 'nunca ha actualizado el mapa'}`);
+  for (const c of ['claude', 'vigia', 'git', 'manual']) console.log(`${e[c] ? '✅' : '❌'} ${c.padEnd(7)} ${e[c] ?? 'nunca ha actualizado el mapa'}`);
   console.log('ℹ️ La capa ci se ve en GitHub → Actions.');
   process.exit(0);
 }

@@ -1,0 +1,15 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Vigilar mapa del código",
+      "detail": "Actualiza MAPA.md al guardar cualquier archivo (Claude, otra IA o a mano)",
+      "type": "shell",
+      "command": "node scripts/vigilar-mapa.mjs",
+      "isBackground": true,
+      "runOptions": { "runOn": "folderOpen" },
+      "presentation": { "reveal": "silent", "panel": "dedicated", "showReuseMessage": false },
+      "problemMatcher": []
+    }
+  ]
+}
