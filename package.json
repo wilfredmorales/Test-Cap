@@ -9,7 +9,8 @@
     "impacto": "node scripts/mapa.mjs --impacto",
     "mapa:estado": "node scripts/mapa.mjs --estado",
     "prepare": "git config core.hooksPath .githooks || true",
-    "verificar": "node scripts/mapa.mjs --check"
+    "verificar": "node scripts/mapa.mjs --check",
+    "vigilar": "node scripts/vigilar-mapa.mjs"
   },
   "devDependencies": {
     "@capacitor/android": "8.6.3",
