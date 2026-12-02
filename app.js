@@ -1748,12 +1748,14 @@ async function adminUsuarios(cont, { q = '', pagina = 0, invitar = false } = {})
 
   const ctx = { accesos, dispositivos, nombresAdmin, recargar };
   const paginas = Math.max(1, Math.ceil((count || 0) / POR_PAGINA));
-  lista.replaceChildren(
+  // replaceChildren escribe "null" como texto: se quitan los huecos vacíos (como en adminResumen).
+  lista.replaceChildren(...[
     h('div', { class: 'spread' }, h('h2', {}, `${(count || 0).toLocaleString('es-ES')} usuarios`), h('span', { class: 'muted small' }, `Página ${pagina + 1} de ${paginas}`)),
     ...(data.length ? data.map(u => filaUsuario(u, ctx)) : [h('p', { class: 'empty' }, 'No hay usuarios con esa búsqueda.')]),
     paginas > 1 ? h('div', { class: 'row end' },
       h('button', { class: 'btn', type: 'button', disabled: pagina === 0, onclick: () => recargar({ pagina: pagina - 1 }) }, 'Anterior'),
-      h('button', { class: 'btn', type: 'button', disabled: pagina + 1 >= paginas, onclick: () => recargar({ pagina: pagina + 1 }) }, 'Siguiente')) : null);
+      h('button', { class: 'btn', type: 'button', disabled: pagina + 1 >= paginas, onclick: () => recargar({ pagina: pagina + 1 }) }, 'Siguiente')) : null,
+  ].filter(Boolean));
 }
 
 /** Tarjeta "Invitar a un usuario" (oculta hasta pulsar "Invitar usuario"). */
