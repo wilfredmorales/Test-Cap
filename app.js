@@ -96,6 +96,8 @@ const ICONOS = {
   ojo: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   flecha: '<path d="M9 6l6 6-6 6"/>',
   escudo: '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  inicio: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+  alta: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.3-5.5 6.5-5.5 1.4 0 2.6.3 3.6.9M18 14v6M15 17h6"/>',
 };
 const icono = (n, cls = 'ico') => h('span', {
   class: cls, 'aria-hidden': 'true',
@@ -1643,21 +1645,21 @@ async function accesosVigentes(ids) {
   return accesos;
 }
 
-/** Pestañas del panel, en el orden en que se muestran: clave → [icono, título, función]. */
+/** Pestañas del panel, en el orden en que se muestran: clave → [icono, título, función, nombre corto (barra del móvil)]. */
 function pestanasAdmin() {
   return esPrincipal()
     ? {
-      resumen: ['grafico', 'Resumen', adminResumen],
-      usuarios: ['usuarios', 'Usuarios', adminUsuarios],
-      altas: ['perfil', 'Altas nuevas', adminAltas],
-      admins: ['escudo', 'Administradores', adminAdmins],
-      resultados: ['historial', 'Resultados', adminResultados],
-      banco: ['banco', 'Banco de preguntas', adminBanco],
+      resumen: ['grafico', 'Resumen', adminResumen, 'Resumen'],
+      usuarios: ['usuarios', 'Usuarios', adminUsuarios, 'Usuarios'],
+      altas: ['alta', 'Altas nuevas', adminAltas, 'Altas'],
+      admins: ['escudo', 'Administradores', adminAdmins, 'Admins'],
+      resultados: ['historial', 'Resultados', adminResultados, 'Notas'],
+      banco: ['banco', 'Banco de preguntas', adminBanco, 'Banco'],
     }
     : {
-      resumen: ['grafico', 'Resumen', adminResumen],
-      usuarios: ['usuarios', 'Mis usuarios', adminUsuarios],
-      resultados: ['historial', 'Resultados', adminResultados],
+      resumen: ['grafico', 'Resumen', adminResumen, 'Resumen'],
+      usuarios: ['usuarios', 'Mis usuarios', adminUsuarios, 'Usuarios'],
+      resultados: ['historial', 'Resultados', adminResultados, 'Notas'],
     };
 }
 
@@ -1667,13 +1669,21 @@ function pantallaAdmin(pestana = 'resumen') {
   if (!tabs[pestana]) pestana = 'resumen';
   const cont = h('div');
   const zonaMfa = h('div');
-  render(
-    h('div', { class: 'page-head' }, h('p', { class: 'eyebrow' }, 'Administración'), h('h1', {}, tabs[pestana][1])),
-    zonaMfa,
-    // Barra de iconos horizontales: el nombre va en el tooltip y en aria-label; el título de la pestaña activa está en el h1.
-    h('div', { class: 'tabs tabs-iconos', role: 'tablist', 'aria-label': 'Secciones de administración' }, Object.entries(tabs).map(([k, [ico, txt]]) =>
-      h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === pestana), 'aria-label': txt, title: txt, onclick: () => pantallaAdmin(k) }, icono(ico)))),
-    cont);
+  // Barra lateral oscura (en el móvil, barra inferior fija). El nombre de cada sección va en aria-label,
+  // en un tooltip al pasar el ratón o enfocar con teclado, y como texto corto bajo el icono en el móvil.
+  const barra = h('nav', { class: 'admin-rail', 'aria-label': 'Secciones de administración' },
+    h('button', { type: 'button', class: 'rail-item rail-inicio', 'aria-label': 'Volver al inicio', 'data-label': 'Inicio', onclick: pantallaInicio }, icono('inicio')),
+    h('span', { class: 'rail-sep', 'aria-hidden': 'true' }),
+    Object.entries(tabs).map(([k, [ico, txt, , corto]]) =>
+      h('button', {
+        type: 'button', class: 'rail-item', 'aria-label': txt, 'data-label': txt,
+        'aria-current': k === pestana ? 'page' : null, onclick: () => pantallaAdmin(k),
+      }, icono(ico), h('span', { class: 'rail-txt', 'aria-hidden': 'true' }, corto))));
+  render(h('div', { class: 'admin-layout' }, barra,
+    h('div', { class: 'admin-main' },
+      h('div', { class: 'page-head' }, h('p', { class: 'eyebrow' }, 'Administración'), h('h1', {}, tabs[pestana][1])),
+      zonaMfa,
+      cont)));
   cont.replaceChildren(h('p', { class: 'muted' }, 'Comprobando la verificación…'));
   // Se comprueba ANTES de cargar nada: con la fase B activa, sin sesión verificada no se pide ningún dato.
   nivelVerificacion().then(aal => {

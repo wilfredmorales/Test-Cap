@@ -287,14 +287,57 @@ button.option:hover:not(:disabled) { border-color: var(--primary); }
 .tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border: 0; background: none; color: var(--muted);
   font: 600 .92rem var(--font-body); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .tabs button[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--accent); }
-/* variante solo iconos (panel de administración) */
-.tabs-iconos { gap: 8px; border-bottom: 0; padding: 4px 2px 6px; }
-.tabs-iconos button { width: 48px; height: 48px; padding: 0; justify-content: center; border: 1px solid var(--border);
-  border-radius: 12px; background: var(--surface); margin-bottom: 0; flex: none; }
-.tabs-iconos button:hover { color: var(--primary); background: var(--primary-soft); }
-.tabs-iconos button[aria-selected="true"] { color: var(--primary-text); background: var(--primary); border-color: var(--primary);
-  box-shadow: inset 0 -3px 0 var(--accent); }
-.tabs-iconos .ico svg { width: 24px; height: 24px; }
+/* ---- panel de administración: barra lateral ---- */
+.container:has(> .admin-layout) { max-width: 1000px; }
+.admin-layout { --rail-bg: #18191d; --rail-ink: #f4f5f7; --rail-on: #d4f24a; --rail-on-ink: #121310;
+  display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 28px; align-items: start; }
+.admin-main { min-width: 0; }
+.admin-rail { position: sticky; top: 92px; z-index: 15; display: flex; flex-direction: column; align-items: stretch;
+  padding: 14px 0; border-radius: 20px; background: var(--rail-bg); border: 1px solid rgba(255, 255, 255, .07);
+  box-shadow: 0 2px 4px rgba(10, 12, 20, .12), 0 18px 40px rgba(10, 12, 20, .22); }
+.rail-sep { height: 1px; margin: 8px 18px; background: rgba(255, 255, 255, .12); }
+.rail-item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  width: 100%; height: 64px; padding: 0; border: 0; background: none; color: var(--rail-ink); opacity: .72; cursor: pointer;
+  transition: background-color .18s ease, color .18s ease, opacity .18s ease; }
+.rail-item .ico svg { width: 26px; height: 26px; stroke-width: 1.7; }
+.rail-item:hover { opacity: 1; background: rgba(255, 255, 255, .07); }
+.rail-item[aria-current="page"] { opacity: 1; background: var(--rail-on); color: var(--rail-on-ink); }
+.rail-item[aria-current="page"] .ico svg { stroke-width: 2.1; }
+.rail-item:focus-visible { outline: 3px solid var(--rail-on); outline-offset: -3px; opacity: 1; }
+.rail-txt { display: none; font: 600 .66rem/1 var(--font-body); letter-spacing: .01em; }
+/* tooltip con el nombre de la sección (ratón y teclado) */
+.rail-item::after { content: attr(data-label); position: absolute; left: calc(100% + 14px); top: 50%;
+  transform: translate(-4px, -50%); padding: 7px 11px; border-radius: 8px; white-space: nowrap; pointer-events: none;
+  background: var(--rail-bg); color: var(--rail-ink); font: 600 .82rem var(--font-body);
+  box-shadow: 0 8px 24px rgba(10, 12, 20, .25); opacity: 0; transition: opacity .15s ease, transform .15s ease; }
+@media (hover: hover) { .rail-item:hover::after { opacity: 1; transform: translate(0, -50%); } }
+.rail-item:focus-visible::after { opacity: 1; transform: translate(0, -50%); }
+
+/* móvil girado (poca altura): la barra sigue a la izquierda en vertical, más compacta y sin el botón de inicio */
+@media (max-height: 560px) and (orientation: landscape) {
+  .admin-layout { grid-template-columns: 60px minmax(0, 1fr); gap: 18px; }
+  .admin-rail { top: calc(74px + env(safe-area-inset-top)); padding: 6px 0; border-radius: 16px;
+    max-height: calc(100dvh - 86px - env(safe-area-inset-top)); overflow-y: auto; scrollbar-width: none; }
+  .rail-inicio, .rail-sep { display: none; }
+  .rail-item { height: 42px; flex: none; }
+  .rail-item .ico svg { width: 22px; height: 22px; }
+  .rail-item::after { display: none; }
+}
+/* móvil en vertical: barra horizontal arriba, fija bajo la cabecera, con el nombre corto bajo cada icono */
+@media (max-width: 760px) and (orientation: portrait) {
+  .admin-layout { display: block; }
+  .admin-rail { top: calc(62px + env(safe-area-inset-top)); flex-direction: row; padding: 0 6px; margin: 0 0 18px;
+    border-radius: 18px; overflow: hidden; }
+  .rail-inicio, .rail-sep { display: none; }
+  .rail-item { flex: 1 1 0; min-width: 0; height: 62px; }
+  .rail-item .ico svg { width: 23px; height: 23px; }
+  .rail-txt { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+  .rail-item::after { display: none; }
+}
+/* pantallas muy estrechas: solo la sección activa lleva texto */
+@media (max-width: 360px) and (orientation: portrait) {
+  .rail-item:not([aria-current="page"]) .rail-txt { display: none; }
+}
 
 /* ---- tablas ---- */
 .table-wrap { overflow-x: auto; margin-top: 4px; }
