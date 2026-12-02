@@ -1670,8 +1670,9 @@ function pantallaAdmin(pestana = 'resumen') {
   render(
     h('div', { class: 'page-head' }, h('p', { class: 'eyebrow' }, 'Administración'), h('h1', {}, tabs[pestana][1])),
     zonaMfa,
-    h('div', { class: 'tabs', role: 'tablist' }, Object.entries(tabs).map(([k, [ico, txt]]) =>
-      h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === pestana), onclick: () => pantallaAdmin(k) }, icono(ico), txt))),
+    // Barra de iconos horizontales: el nombre va en el tooltip y en aria-label; el título de la pestaña activa está en el h1.
+    h('div', { class: 'tabs tabs-iconos', role: 'tablist', 'aria-label': 'Secciones de administración' }, Object.entries(tabs).map(([k, [ico, txt]]) =>
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === pestana), 'aria-label': txt, title: txt, onclick: () => pantallaAdmin(k) }, icono(ico)))),
     cont);
   cont.replaceChildren(h('p', { class: 'muted' }, 'Comprobando la verificación…'));
   // Se comprueba ANTES de cargar nada: con la fase B activa, sin sesión verificada no se pide ningún dato.

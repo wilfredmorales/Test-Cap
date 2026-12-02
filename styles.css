@@ -287,6 +287,14 @@ button.option:hover:not(:disabled) { border-color: var(--primary); }
 .tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border: 0; background: none; color: var(--muted);
   font: 600 .92rem var(--font-body); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .tabs button[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--accent); }
+/* variante solo iconos (panel de administración) */
+.tabs-iconos { gap: 8px; border-bottom: 0; padding: 4px 2px 6px; }
+.tabs-iconos button { width: 48px; height: 48px; padding: 0; justify-content: center; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--surface); margin-bottom: 0; flex: none; }
+.tabs-iconos button:hover { color: var(--primary); background: var(--primary-soft); }
+.tabs-iconos button[aria-selected="true"] { color: var(--primary-text); background: var(--primary); border-color: var(--primary);
+  box-shadow: inset 0 -3px 0 var(--accent); }
+.tabs-iconos .ico svg { width: 24px; height: 24px; }
 
 /* ---- tablas ---- */
 .table-wrap { overflow-x: auto; margin-top: 4px; }
