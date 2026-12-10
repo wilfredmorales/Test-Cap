@@ -1,11 +1,36 @@
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/mapa.mjs\" --origen=claude >/dev/null || { echo '⚠️ El mapa no se pudo actualizar: ejecuta npm run mapa y revisa el error' >&2; exit 2; }" }] }
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/mapa.mjs\" --origen=claude >/dev/null || { echo '⚠️ El mapa no se pudo actualizar: ejecuta npm run mapa y revisa el error' >&2; exit 2; }"
+          }
+        ]
+      }
     ],
     "PostToolUse": [
-      { "matcher": "Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/mapa.mjs\" --origen=claude >/dev/null || { echo '⚠️ El mapa no se pudo actualizar: ejecuta npm run mapa y revisa el error' >&2; exit 2; }" }] }
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/mapa.mjs\" --origen=claude >/dev/null || { echo '⚠️ El mapa no se pudo actualizar: ejecuta npm run mapa y revisa el error' >&2; exit 2; }"
+          }
+        ]
+      }
     ]
+  },
+  "enabledPlugins": {
+    "claude-security@claude-plugins-official": true
+  },
+  "extraKnownMarketplaces": {
+    "claude-plugins-official": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-official"
+      }
+    }
   }
 }
