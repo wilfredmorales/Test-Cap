@@ -23,7 +23,10 @@ const IGNORAR = new Set(['node_modules', '.git', 'dist', 'build', '.astro', '.ne
 // Secciones: `// #region Nombre` o comentarios del tipo `/* ---------- Nombre ---------- */`
 const RE_SECCION = /#region\s+(.+?)\s*(?:\*\/|-->)?\s*$|^\s*\/\*\s*-{3,}\s*(.+?)\s*-{3,}\s*\*\/\s*$/;
 const arg = (n) => process.argv.find((a) => a.startsWith(`--${n}`));
-const ESTADO = join(RAIZ, '.git', 'mapa-estado.json');
+// Carpeta git real: en un worktree `.git` es un archivo, no una carpeta.
+let gitDir = null;
+try { gitDir = execSync('git rev-parse --absolute-git-dir', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch {}
+const ESTADO = gitDir ? join(gitDir, 'mapa-estado.json') : null;
 
 function listar() {
   const out = [];
@@ -257,7 +260,7 @@ function impacto(d, ref) {
 }
 
 function anotarEstado(origen) {
-  if (!existsSync(join(RAIZ, '.git'))) return;
+  if (!ESTADO) return;
   let e = {}; try { e = JSON.parse(readFileSync(ESTADO, 'utf8')); } catch {}
   e[origen] = new Date().toISOString(); writeFileSync(ESTADO, JSON.stringify(e, null, 2));
 }
