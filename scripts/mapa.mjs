@@ -14,6 +14,33 @@ import { createRequire } from 'node:module';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(RAIZ);
+const arg = (n) => process.argv.find((a) => a.startsWith(`--${n}`));
+// Carpeta git real: en un worktree `.git` es un archivo, no una carpeta.
+let gitDir = null;
+try { gitDir = execSync('git rev-parse --absolute-git-dir', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch {}
+const ESTADO = gitDir ? join(gitDir, 'mapa-estado.json') : null;
+const HUELLA = gitDir ? join(gitDir, 'mapa-huella.txt') : null;
+// Con --origen=claude (hooks de Claude, que se disparan tras cada comando) no se analiza nada
+// si los archivos no han cambiado desde la última vez: HEAD + `git status` + fecha y tamaño
+// de cada archivo cambiado. Los archivos que git ignora no cuentan (los cubren vigía y pre-commit).
+const RAPIDO = arg('origen=claude') && !arg('check') && !arg('impacto') && !arg('estado');
+function huella() {
+  try {
+    const head = execSync('git rev-parse -q --verify HEAD || true', { encoding: 'utf8' }).trim();
+    const st = execSync('git status --porcelain=v1 -z --untracked-files=all', { encoding: 'utf8', maxBuffer: 64 << 20 });
+    const partes = [head];
+    for (const t of st.split('\0').filter(Boolean)) {
+      const ruta = /^.. /.test(t) ? t.slice(3) : t;
+      let info = 'x'; try { const s = statSync(ruta); info = `${s.mtimeMs}:${s.size}`; } catch {}
+      partes.push(`${t}|${info}`);
+    }
+    return partes.join('\n');
+  } catch { return null; }
+}
+if (RAPIDO && HUELLA) {
+  const h = huella(); let antes = null; try { antes = readFileSync(HUELLA, 'utf8'); } catch {}
+  if (h && h === antes) process.exit(0);
+}
 let ts;
 try { ts = createRequire(join(RAIZ, 'package.json'))('typescript'); }
 catch { console.error('❌ Falta TypeScript (solo para analizar): npm i -D typescript'); process.exit(1); }
@@ -22,11 +49,6 @@ const EXT = ['.js', '.mjs', '.cjs', '.ts', '.mts', '.tsx', '.jsx', '.html', '.ht
 const IGNORAR = new Set(['node_modules', '.git', 'dist', 'build', '.astro', '.netlify', '.vercel', '.next', '.ua', '.understand-anything', 'android', 'ios', 'scripts', 'coverage', 'vendor', 'www']);
 // Secciones: `// #region Nombre` o comentarios del tipo `/* ---------- Nombre ---------- */`
 const RE_SECCION = /#region\s+(.+?)\s*(?:\*\/|-->)?\s*$|^\s*\/\*\s*-{3,}\s*(.+?)\s*-{3,}\s*\*\/\s*$/;
-const arg = (n) => process.argv.find((a) => a.startsWith(`--${n}`));
-// Carpeta git real: en un worktree `.git` es un archivo, no una carpeta.
-let gitDir = null;
-try { gitDir = execSync('git rev-parse --absolute-git-dir', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch {}
-const ESTADO = gitDir ? join(gitDir, 'mapa-estado.json') : null;
 
 function listar() {
   const out = [];
@@ -285,5 +307,6 @@ else {
   } else {
     if (nuevo !== base) { writeFileSync('MAPA.md', nuevo); console.log(`🗺️ MAPA.md actualizado (${datos.archivos.length} archivos, ${datos.funciones.length} funciones)`); }
     anotarEstado(arg('origen')?.split('=')[1] ?? 'manual');
+    if (RAPIDO && HUELLA) { const h = huella(); if (h) writeFileSync(HUELLA, h); }
   }
 }
