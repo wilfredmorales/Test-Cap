@@ -1,0 +1,40 @@
+{
+  "name": "Wilfred · Web (Astro/Next.js + TypeScript + Supabase)",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+
+  "hostRequirements": { "cpus": 2 },
+
+  "forwardPorts": [4321, 3000],
+  "portsAttributes": {
+    "4321": { "label": "Astro", "onAutoForward": "openPreview" },
+    "3000": { "label": "Next.js", "onAutoForward": "openPreview" }
+  },
+
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "astro-build.astro-vscode",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "bradlc.vscode-tailwindcss"
+      ],
+      "settings": {
+        "editor.fontSize": 15,
+        "terminal.integrated.fontSize": 14,
+        "editor.wordWrap": "on",
+        "editor.minimap.enabled": false,
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "files.autoSave": "afterDelay",
+        "workbench.activityBar.location": "top",
+        "breadcrumbs.enabled": false
+      }
+    }
+  }
+}
