@@ -496,10 +496,12 @@ async function entrarConSesion(s) {
 
 async function cerrarSesion() {
   pararTimer();
+  // Administradores: revoca TODAS sus sesiones en el servidor (no tienen límite de dispositivos,
+  // así que un refresh token copiado seguiría vivo). Usuarios normales: solo este dispositivo.
+  const alcance = esAdmin() ? 'global' : 'local';
   session = null;
   usuario = null; perfil = null;
-  // Solo este dispositivo (por defecto Supabase cierra la sesión en todos).
-  try { await sb.auth.signOut({ scope: 'local' }); } catch { /* sin conexión: se borra la sesión local igualmente */ }
+  try { await sb.auth.signOut({ scope: alcance }); } catch { /* sin conexión: se borra la sesión local igualmente */ }
   pantallaLogin({ info: 'Has cerrado sesión.' });
 }
 
