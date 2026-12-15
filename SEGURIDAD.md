@@ -20,11 +20,14 @@ Estado de seguridad de la app. Lo lee y actualiza la skill `laboratorio-movil` e
 | OK | Las RPC devuelven acceso denegado a anon | Correcto |
 | OK (falso positivo) | Supabase avisa de que `cerrar_dispositivos_de`, `dispositivos_de`, `mi_sesion_vigente`, `resumen_admins` y `revisar_alta` son SECURITY DEFINER, pero todas comprueban el rol dentro (`es_admin`, `es_principal`, `administra`) | No tocar |
 | Baja | Hay un `innerHTML` en `app.js`, pero solo pinta SVG propios, nunca datos del usuario | Vigilar: no usarlo nunca con datos del usuario |
+| Corregido 15-12 | Cerrar sesión sin conexión dejaba la sesión guardada en el móvil (supabase-js devuelve error sin borrarla); al recargar, el usuario seguía dentro | `salirDeSupabase()` borra la copia local si el servidor no responde |
+| Corregido 15-12 | Un admin que cerraba sesión dejaba vivas sus otras sesiones (los admin no tienen límite de dispositivos) | El admin cierra con `scope: 'global'`. Sin conexión solo se borra la local |
 | Baja | La protección contra contraseñas filtradas de Supabase Auth está apagada | Activarla al pasar al plan Pro |
 
 ## Pendiente
 - [ ] Activar la protección contra contraseñas filtradas (plan Pro)
 - [ ] Auditar la web de Netlify por dentro si deja de tener login
+- [ ] Probar en el móvil (rama `seguridad/cerrar-sesion-admin`): cerrar sesión como admin con y sin conexión; al recargar debe pedir login
 
 ## Historial
 - Auditoría completa del 25-11-2026: `docs/seguridad/auditoria-2026-11-25.md`

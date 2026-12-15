@@ -1,7 +1,28 @@
+diff --git a/app.js b/app.js
+index aa7690a..d354fbe 100644
 --- a/app.js
 +++ b/app.js
-@@ -496,10 +496,12 @@
+@@ -476,7 +476,7 @@ async function entrarConSesion(s) {
+   }
+   if (!perfil.activo) {
+     usuario = null; perfil = null; // antes de signOut, para que no salte el aviso de "sesión terminada"
+-    await sb.auth.signOut().catch(() => {});
++    await salirDeSupabase('global');
+     pantallaLogin({ error: 'Esta cuenta está desactivada. Contacta con el administrador.' });
+     return;
+   }
+@@ -494,12 +494,22 @@ async function entrarConSesion(s) {
+   pantallaInicio();
+ }
  
++// supabase-js NO lanza ni borra la sesión local si el servidor no responde (sin red): devuelve { error }.
++// Por eso, si falla, se borra a mano la copia local; si no, al recargar la app volvería a entrar.
++async function salirDeSupabase(alcance) {
++  let error = null;
++  try { ({ error } = await sb.auth.signOut({ scope: alcance })); } catch (e) { error = e; }
++  if (error) { lsDel('cap-auth'); lsDel('cap-auth-code-verifier'); }
++}
++
  async function cerrarSesion() {
    pararTimer();
 +  // Administradores: revoca TODAS sus sesiones en el servidor (no tienen límite de dispositivos,
@@ -11,7 +32,16 @@
    usuario = null; perfil = null;
 -  // Solo este dispositivo (por defecto Supabase cierra la sesión en todos).
 -  try { await sb.auth.signOut({ scope: 'local' }); } catch { /* sin conexión: se borra la sesión local igualmente */ }
-+  try { await sb.auth.signOut({ scope: alcance }); } catch { /* sin conexión: se borra la sesión local igualmente */ }
++  await salirDeSupabase(alcance);
    pantallaLogin({ info: 'Has cerrado sesión.' });
+ }
+ 
+@@ -909,7 +919,7 @@ const MOTIVO_OTRO_DISPOSITIVO = 'Se ha cerrado la sesión en este dispositivo po
+ async function expulsar(motivo) {
+   pararTimer();
+   session = null; usuario = null; perfil = null; // antes de signOut, para que no salte otro aviso
+-  try { await sb.auth.signOut({ scope: 'local' }); } catch { /* se borra la sesión local igualmente */ }
++  await salirDeSupabase('local');
+   pantallaLogin({ error: motivo });
  }
  

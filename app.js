@@ -476,7 +476,7 @@ async function entrarConSesion(s) {
   }
   if (!perfil.activo) {
     usuario = null; perfil = null; // antes de signOut, para que no salte el aviso de "sesión terminada"
-    await sb.auth.signOut().catch(() => {});
+    await salirDeSupabase('global');
     pantallaLogin({ error: 'Esta cuenta está desactivada. Contacta con el administrador.' });
     return;
   }
@@ -494,6 +494,14 @@ async function entrarConSesion(s) {
   pantallaInicio();
 }
 
+// supabase-js NO lanza ni borra la sesión local si el servidor no responde (sin red): devuelve { error }.
+// Por eso, si falla, se borra a mano la copia local; si no, al recargar la app volvería a entrar.
+async function salirDeSupabase(alcance) {
+  let error = null;
+  try { ({ error } = await sb.auth.signOut({ scope: alcance })); } catch (e) { error = e; }
+  if (error) { lsDel('cap-auth'); lsDel('cap-auth-code-verifier'); }
+}
+
 async function cerrarSesion() {
   pararTimer();
   // Administradores: revoca TODAS sus sesiones en el servidor (no tienen límite de dispositivos,
@@ -501,7 +509,7 @@ async function cerrarSesion() {
   const alcance = esAdmin() ? 'global' : 'local';
   session = null;
   usuario = null; perfil = null;
-  try { await sb.auth.signOut({ scope: alcance }); } catch { /* sin conexión: se borra la sesión local igualmente */ }
+  await salirDeSupabase(alcance);
   pantallaLogin({ info: 'Has cerrado sesión.' });
 }
 
@@ -911,7 +919,7 @@ const MOTIVO_OTRO_DISPOSITIVO = 'Se ha cerrado la sesión en este dispositivo po
 async function expulsar(motivo) {
   pararTimer();
   session = null; usuario = null; perfil = null; // antes de signOut, para que no salte otro aviso
-  try { await sb.auth.signOut({ scope: 'local' }); } catch { /* se borra la sesión local igualmente */ }
+  await salirDeSupabase('local');
   pantallaLogin({ error: motivo });
 }
 
