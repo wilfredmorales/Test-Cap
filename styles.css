@@ -594,3 +594,6 @@ body:is([data-vista="inicio"], [data-vista="tests"], [data-vista="progreso"], [d
 @media (max-width: 520px) {
   .table-res th:last-child, .table-res td:last-child { display: none; }
 }
+.tipo-ilustracion { display: block; width: 100%; max-width: 150px; }
+.tipo-ilustracion svg { display: block; width: 100%; height: auto; }
+.tipo[aria-pressed="false"] .tipo-ilustracion { filter: saturate(.85); }

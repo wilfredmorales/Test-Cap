@@ -106,6 +106,41 @@ const icono = (n, cls = 'ico') => h('span', {
 
 /** Pantalla que se va a pintar (para marcar la barra inferior). Se pone antes de render() y render() la consume. */
 let vista = '';
+/** Ilustraciones a color del camión y el autobús (tarjetas de "¿Qué CAP preparas?"). SVG propios, sin datos. */
+const ILUSTRACIONES = {
+  mercancias: `<svg viewBox="0 0 120 70" role="img" aria-label="Camión">
+    <ellipse cx="60" cy="64" rx="56" ry="4" fill="#000" opacity=".25"/>
+    <rect x="4" y="8" width="72" height="42" rx="3" fill="#e2e8f0"/>
+    <rect x="4" y="8" width="72" height="6" rx="3" fill="#f8fafc"/>
+    <g stroke="#94a3b8" stroke-width="1.6">${[12, 20, 28, 36, 44, 52, 60, 68].map(x => `<line x1="${x}" y1="16" x2="${x}" y2="46"/>`).join('')}</g>
+    <rect x="4" y="44" width="72" height="6" fill="#cbd5e1"/>
+    <rect x="3" y="50" width="110" height="5" rx="2" fill="#334155"/>
+    <path d="M78 50V20a4 4 0 0 1 4-4h17l11 15a6 6 0 0 1 1.5 4V50z" fill="#f97316"/>
+    <path d="M78 50V38h33.5v12z" fill="#ea580c"/>
+    <path d="M84 20h14l8.5 11.5H84z" fill="#bae6fd"/>
+    <path d="M84 20h6l-4 11.5h-2z" fill="#e0f2fe" opacity=".8"/>
+    <line x1="96" y1="34" x2="96" y2="48" stroke="#c2410c" stroke-width="1.4"/>
+    <rect x="89" y="37" width="5" height="1.8" rx=".9" fill="#7c2d12"/>
+    <rect x="106" y="40" width="5" height="4" rx="1" fill="#fde68a"/>
+    <rect x="104" y="47" width="10" height="4" rx="1.5" fill="#475569"/>
+    ${[18, 34, 94].map(x => `<circle cx="${x}" cy="56" r="7.5" fill="#0f172a"/><circle cx="${x}" cy="56" r="3.2" fill="#94a3b8"/>`).join('')}
+  </svg>`,
+  viajeros: `<svg viewBox="0 0 120 70" role="img" aria-label="Autobús">
+    <ellipse cx="60" cy="64" rx="56" ry="4" fill="#000" opacity=".25"/>
+    <rect x="4" y="10" width="110" height="44" rx="9" fill="#f59e0b"/>
+    <rect x="4" y="10" width="110" height="7" rx="6" fill="#fcd34d"/>
+    <rect x="4" y="40" width="110" height="7" fill="#ea580c"/>
+    ${[10, 27, 44, 61].map(x => `<rect x="${x}" y="19" width="14" height="17" rx="2.5" fill="#bae6fd"/><rect x="${x}" y="19" width="5" height="17" rx="2" fill="#e0f2fe" opacity=".7"/>`).join('')}
+    <rect x="79" y="19" width="13" height="31" rx="2" fill="#7dd3fc" stroke="#c2410c" stroke-width="1.4"/>
+    <line x1="85.5" y1="19" x2="85.5" y2="50" stroke="#c2410c" stroke-width="1.2"/>
+    <path d="M97 19h9a6 6 0 0 1 6 6v13H97z" fill="#93c5fd"/>
+    <rect x="108" y="43" width="5" height="4" rx="1" fill="#fef3c7"/>
+    <rect x="2" y="44" width="4" height="5" rx="1" fill="#dc2626"/>
+    <rect x="22" y="48" width="38" height="2" rx="1" fill="#fff" opacity=".35"/>
+    ${[26, 94].map(x => `<circle cx="${x}" cy="54" r="7.5" fill="#0f172a"/><circle cx="${x}" cy="54" r="3.2" fill="#94a3b8"/>`).join('')}
+  </svg>`,
+};
+
 function render(...nodes) {
   $app().replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false));
   document.body.dataset.vista = vista; vista = '';
@@ -1128,7 +1163,7 @@ function pantallaInicio(irATests = false) {
       h('button', {
         type: 'button', class: 'tipo', 'aria-pressed': String(tipo === k),
         onclick: () => { guardarPref('tipo', k); pantallaInicio(); },
-      }, icono(t.icono, 'tipo-ico'), h('span', { class: 'tipo-nombre' }, t.nombre),
+      }, h('span', { class: 'tipo-ilustracion', html: ILUSTRACIONES[k] }), h('span', { class: 'tipo-nombre' }, t.nombre),
       h('span', { class: 'tipo-sub' }, `${preguntasDe(objetivosDe(t.obligatorias).map(o => o.id)).length.toLocaleString('es-ES')} preguntas`))));
 
   const nodos = [
