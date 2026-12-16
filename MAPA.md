@@ -34,12 +34,13 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
 | Permisos de la base de datos (RLS, RPC) | `supabase/migrations/` (nueva migración + su `_down`) | probar con `supabase/tests/seguridad_rls.sql` |
 | Estilos y colores | `styles.css` | — |
 | Seguridad de la página (CSP), carga de scripts | `index.html` | — |
-| Funcionamiento sin conexión / caché | `sw.js` | — |
+| Aviso de versión nueva, versión mínima, APK mínimo, pantalla sin conexión | `app.js` + `version.json` | actualizaciones y conexión → `comprobarVersion()`, `avisoVersion()`, `pintarConexion()`, `APP_VERSION` |
+| La app es solo con internet (`sw.js` se da de baja; el APK carga la web) | `sw.js`, `capacitor.config.json`, `sin-conexion.html` | — |
 | Compilar el APK | `.github/workflows/apk-android.yml`, `capacitor.config.json` | — |
 
 ## Inventario (automático, no editar a mano)
 <!-- AUTO:INICIO -->
-- **app.js** (2383 líneas) ⚠️ grande, valorar dividir
+- **app.js** (2464 líneas) ⚠️ grande, valorar dividir
   - 📁 configuración
     - `esAdmin()` — función · ← usada por `cerrarSesion()`, `esPrincipal()`, `nombreRol()`, `pantallaAdmin()`, `pantallaPerfil()`, `pintarCabecera()`, `seccionMfa()`
     - `esPrincipal()` — función · ← usada por `adminResumen()`, `adminUsuarios()`, `filaUsuario()`, `formularioInvitar()`, `nombreRol()`, `pantallaAdmin()`, `pestanasAdmin()`, `seccionMfa()`
@@ -47,7 +48,7 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
     - `redirectApp()` — función · ← usada por `filaUsuario()`, `formularioInvitar()`, `pantallaLogin()`, `pantallaRecuperar()`, `pantallaRegistro()`, `pedirEnlace()`
   - 📁 utilidades
     - `$app()` — función · ← usada por `render()`
-    - `h()` — función · ← usada por `activarMfa()`, `adminAdmins()`, `adminAltas()`, `adminBanco()`, `adminResultados()`, `adminResumen()`, `adminUsuarios()`, `aviso()`, `avisoOrigen()`, `campo()`, `campoInv()`, `cargarVersiones()`, `confirmar()`, `darAcceso()`, `dato()`, `eliminarMiCuenta()`, `entrarConSesion()`, `errorFatal()`, `fila()`, `filaPlegable()`, `filaUsuario()`, `formularioInvitar()`, `icono()`, `listaAdmins()`, `marcoAcceso()`, `menuAcciones()`, `modo()`, `mostrarCandidato()`, `mostrarEnlace()`, `num()`, `pantallaAdmin()`, `pantallaCodigoMfa()`, `pantallaComprar()`, `pantallaConfig()`, `pantallaHistorial()`, `pantallaInicio()`, `pantallaLogin()`, `pantallaNuevaClave()`, `pantallaPerfil()`, `pantallaRecuperar()`, `pantallaRegistro()`, `pantallaResultado()`, `pantallaRevision()`, `pantallaTemas()`, `pantallaTest()`, `pedirCaptcha()`, `pedirNota()`, `pedirTexto()`, `pintarCabecera()`, `pintarTopeInvitados()`, `seccionMfa()`, `stat()`, `tablaResultados()`, `tarjetaAcceso()`, `tarjetaInstalar()`
+    - `h()` — función · ← usada por `activarMfa()`, `adminAdmins()`, `adminAltas()`, `adminBanco()`, `adminResultados()`, `adminResumen()`, `adminUsuarios()`, `aviso()`, `avisoOrigen()`, `avisoVersion()`, `campo()`, `campoInv()`, `cargarVersiones()`, `confirmar()`, `darAcceso()`, `dato()`, `eliminarMiCuenta()`, `entrarConSesion()`, `errorFatal()`, `fila()`, `filaPlegable()`, `filaUsuario()`, `formularioInvitar()`, `icono()`, `listaAdmins()`, `marcoAcceso()`, `menuAcciones()`, `modo()`, `mostrarCandidato()`, `mostrarEnlace()`, `num()`, `pantallaAdmin()`, `pantallaCodigoMfa()`, `pantallaComprar()`, `pantallaConfig()`, `pantallaHistorial()`, `pantallaInicio()`, `pantallaLogin()`, `pantallaNuevaClave()`, `pantallaPerfil()`, `pantallaRecuperar()`, `pantallaRegistro()`, `pantallaResultado()`, `pantallaRevision()`, `pantallaTemas()`, `pantallaTest()`, `pedirCaptcha()`, `pedirNota()`, `pedirTexto()`, `pintarCabecera()`, `pintarConexion()`, `pintarTopeInvitados()`, `seccionMfa()`, `stat()`, `tablaResultados()`, `tarjetaAcceso()`, `tarjetaInstalar()`
     - `icono()` — función · ← usada por `campo()`, `modo()`, `pantallaAdmin()`, `pantallaInicio()`, `pintarCabecera()`
     - `render()` — función · ← usada por `entrarConSesion()`, `errorFatal()`, `pantallaAdmin()`, `pantallaCodigoMfa()`, `pantallaComprar()`, `pantallaConfig()`, `pantallaHistorial()`, `pantallaInicio()`, `pantallaLogin()`, `pantallaNuevaClave()`, `pantallaPerfil()`, `pantallaRecuperar()`, `pantallaRegistro()`, `pantallaResultado()`, `pantallaRevision()`, `pantallaTemas()`, `pantallaTest()`
     - `toast()` — función · ← usada por `accion()`, `activarMfa()`, `adminAltas()`, `adminBanco()`, `cargarVersiones()`, `darAcceso()`, `filaUsuario()`, `formularioInvitar()`, `mostrarCandidato()`, `mostrarEnlace()`, `pantallaComprar()`, `pantallaConfig()`, `pantallaLogin()`, `pantallaNuevaClave()`, `pantallaTemas()`, `pantallaTest()`, `pedirCaptcha()`, `seccionMfa()`, `sincronizarBanco()`, `tick()`
@@ -217,6 +218,12 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
   - 📁 arranque
     - `errorFatal()` — función · ← usada por `entrarConSesion()`, `init()`
     - `irANuevaClave()` — función · ← usada por `init()`
+  - 📁 actualizaciones y conexión (spec 009)
+    - `firmaPublicada()` — función · ← usada por `comprobarVersion()`
+    - `buildApk()` — función · ← usada por `comprobarVersion()`
+    - `comprobarVersion()` — función · ← usada por `init()`, inicio (app.js)
+    - `avisoVersion()` — función · ← usada por `comprobarVersion()`
+    - `pintarConexion()` — función · ← usada por `init()`, inicio (app.js)
     - `init()` — función · ← usada por inicio (app.js)
 - **condiciones.html** (87 líneas)
 - **docs/seguridad/parches/01_endurecer_base_de_datos.sql** (44 líneas)
@@ -226,6 +233,7 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
     - SQL function `privado.es_admin`
 - **index.html** (48 líneas)
 - **privacidad.html** (132 líneas)
+- **sin-conexion.html** (23 líneas)
 - **supabase/functions/admin-usuarios/index.ts** (182 líneas)
     - `respuesta()` — función · ← usada por `errorInterno()`, `soloPrincipal()`, inicio (supabase/functions/admin-usuarios/index.ts)
     - `errorInterno()` — función · ← usada por inicio (supabase/functions/admin-usuarios/index.ts)
@@ -335,7 +343,7 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
     - SQL policy `compras_quitar`
 - **supabase/tests/seguridad_rls.sql** (244 líneas)
     - SQL table `public._prueba_permisos_por_defecto`
-- **sw.js** (49 líneas)
+- **sw.js** (8 líneas)
 
 ### Quién llama a quién
 ```mermaid
@@ -491,7 +499,12 @@ flowchart LR
     app_js_resumirNavegador_2318["resumirNavegador()"]
     app_js_errorFatal_2336["errorFatal()"]
     app_js_irANuevaClave_2342["irANuevaClave()"]
-    app_js_init_2348["init()"]
+    app_js_firmaPublicada_2355["firmaPublicada()"]
+    app_js_buildApk_2361["buildApk()"]
+    app_js_comprobarVersion_2368["comprobarVersion()"]
+    app_js_avisoVersion_2387["avisoVersion()"]
+    app_js_pintarConexion_2412["pintarConexion()"]
+    app_js_init_2426["init()"]
   end
   subgraph supabase_functions_admin_usuarios_index_ts["supabase/functions/admin-usuarios/index.ts"]
     supabase_functions_admin_usuarios_index_ts_respuesta_14["respuesta()"]
@@ -575,6 +588,7 @@ flowchart LR
   app_js_arrancarTimer_1293 --> app_js_tick_1297
   app_js_avisoOrigen_1025 --> app_js_fechaES_215
   app_js_avisoOrigen_1025 --> app_js_h_66
+  app_js_avisoVersion_2387 --> app_js_h_66
   app_js_aviso_702 --> app_js_h_66
   app_js_campoInv_1880 --> app_js_h_66
   app_js_campo_668 --> app_js_h_66
@@ -598,6 +612,9 @@ flowchart LR
   app_js_comprobarCuentaViva_883 --> app_js_expulsar_919
   app_js_comprobarCuentaViva_883 --> app_js_pantallaInicio_1099
   app_js_comprobarCuentaViva_883 --> app_js_sincronizarBanco_266
+  app_js_comprobarVersion_2368 --> app_js_avisoVersion_2387
+  app_js_comprobarVersion_2368 --> app_js_buildApk_2361
+  app_js_comprobarVersion_2368 --> app_js_firmaPublicada_2355
   app_js_confirmarTerminar_1368 --> app_js_confirmar_122
   app_js_confirmarTerminar_1368 --> app_js_terminarTest_1387
   app_js_confirmar_122 --> app_js_cerrar_124
@@ -648,10 +665,6 @@ flowchart LR
   app_js_expulsar_919 --> app_js_salirDeSupabase_499
   app_js_falladasDe_991 --> app_js_LS_stats_197
   app_js_falladasDe_991 --> app_js_lsGet_191
-  app_js_falladasDe_991 --> app_js_objetivosDe_975
-  app_js_filaPlegable_1796 --> app_js_h_66
-  app_js_filaUsuario_1931 --> app_js_accion_1941
-  app_js_filaUsuario_1931 --> app_js_confirmar_122
 ```
-_(Diagrama recortado: 494 relaciones; la lista de arriba está completa.)_
+_(Diagrama recortado: 501 relaciones; la lista de arriba está completa.)_
 <!-- AUTO:FIN -->

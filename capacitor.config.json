@@ -3,10 +3,11 @@
   "appName": "Test CAP",
   "webDir": "www",
   "android": {
-    "backgroundColor": "#0f2347"
+    "backgroundColor": "#0f172a"
   },
   "server": {
-    "hostname": "apk.wilfredmorales.github.io",
+    "url": "https://wilfredmorales.github.io/Test-Cap/",
+    "errorPath": "sin-conexion.html",
     "androidScheme": "https"
   },
   "plugins": {

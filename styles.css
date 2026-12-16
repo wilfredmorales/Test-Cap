@@ -509,3 +509,13 @@ h1, h2, h3 { font-weight: 800; }
 .options > .option.selected .letter { background: var(--primary); color: #fff; }
 .options > .option.correct .letter { background: var(--green); color: #fff; }
 .options > .option.wrong .letter { background: #f43f5e; color: #fff; }
+
+/* ---- aviso de versión nueva y sin conexión (spec 009) ---- */
+.aviso-version { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; justify-content: center;
+  padding: 12px max(12px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.aviso-version.bloquea { top: 0; align-items: center; background: rgba(2, 6, 23, .78); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.aviso-version-caja { width: min(440px, 100%); padding: 16px; border-radius: 16px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); box-shadow: 0 14px 40px rgba(2, 6, 23, .55), inset 0 3px 0 var(--primary); }
+.aviso-version-caja strong { display: block; font: 800 1.05rem var(--font-head); margin-bottom: 4px; }
+.aviso-version-caja p { color: var(--muted); }
+.aviso-version-caja .row { margin-top: 6px; }

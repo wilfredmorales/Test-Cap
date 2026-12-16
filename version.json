@@ -1,0 +1,6 @@
+{
+  "minima": 20261216,
+  "apk_minimo": 0,
+  "apk_url": "https://github.com/wilfredmorales/Test-Cap/raw/main/dist/test-cap.apk",
+  "nota": "minima: sube APP_VERSION en app.js y pon aquí el mismo número para obligar a actualizar la web. apk_minimo: versionCode mínimo del APK (ver dist/APK-VERIFICACION.txt) para obligar a instalar uno nuevo."
+}
