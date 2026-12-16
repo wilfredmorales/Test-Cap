@@ -1735,15 +1735,17 @@ async function adminResumen(cont) {
 
 /* --- pestaña Usuarios --- */
 
-async function adminUsuarios(cont, { q = '', pagina = 0, invitar = false } = {}) {
+async function adminUsuarios(cont, { q = '', pagina = 0, invitar = false, admin = null } = {}) {
   const POR_PAGINA = 25;
-  const recargar = (cambios = {}) => adminUsuarios(cont, { q, pagina, ...cambios });
+  const recargar = (cambios = {}) => adminUsuarios(cont, { q, pagina, admin, ...cambios });
+  // Principal sin búsqueda ni administrador elegido: ve solo a los administradores secundarios (con su contador).
+  const vistaAdmins = esPrincipal() && !admin && !q;
   const buscar = h('input', { id: 'buscar-usuario', type: 'search', placeholder: 'Buscar por correo o nombre', value: q, autocomplete: 'off' });
   const lista = h('div', {}, h('p', { class: 'muted' }, 'Cargando…'));
   const zonaTope = h('p', { class: 'muted small' });
   const tarjetaInvitar = formularioInvitar(zonaTope, () => recargar());
   tarjetaInvitar.classList.toggle('hidden', !invitar);
-  cont.replaceChildren(
+  cont.replaceChildren(...[
     h('form', {
       class: 'toolbar', onsubmit: e => { e.preventDefault(); recargar({ q: buscar.value.trim(), pagina: 0 }); },
     }, h('span', { class: 'field-input grow' }, buscar), h('button', { class: 'btn', type: 'submit' }, 'Buscar'),
@@ -1752,12 +1754,23 @@ async function adminUsuarios(cont, { q = '', pagina = 0, invitar = false } = {})
       onclick: () => { if (!tarjetaInvitar.classList.toggle('hidden')) tarjetaInvitar.querySelector('input').focus(); },
     }, 'Invitar usuario')),
     tarjetaInvitar,
-    h('section', { class: 'card' }, lista));
+    admin ? h('button', { class: 'btn sm volver', type: 'button', onclick: () => recargar({ admin: null, pagina: 0 }) }, '‹ Administradores') : null,
+    h('section', { class: 'card' }, lista)].filter(Boolean));
+  if (vistaAdmins) { await listaAdmins(lista, recargar); return; }
 
   let consulta = sb.from('perfiles').select('id, email, nombre, rol, activo, creado, ultimo_acceso, principal, invitado_por, revision', { count: 'exact' })
     .order('creado', { ascending: false }).range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
   const limpio = q.replace(/[%,()*\\]/g, ' ').trim();
   if (limpio) consulta = consulta.or(`email.ilike.%${limpio}%,nombre.ilike.%${limpio}%`);
+  let tituloLista = 'usuarios';
+  if (admin && admin.id === 'directos') {
+    consulta = consulta.eq('rol', 'usuario');
+    if (admin.secundarios.length) consulta = consulta.or(`invitado_por.is.null,invitado_por.not.in.(${admin.secundarios.join(',')})`);
+    tituloLista = 'usuarios directos';
+  } else if (admin) {
+    consulta = consulta.eq('invitado_por', admin.id);
+    tituloLista = `usuarios de ${admin.nombre}`;
+  }
   const { data, error, count } = await consulta;
   if (error) { lista.replaceChildren(aviso('error', traducirError(error))); return; }
 
@@ -1771,12 +1784,80 @@ async function adminUsuarios(cont, { q = '', pagina = 0, invitar = false } = {})
   const paginas = Math.max(1, Math.ceil((count || 0) / POR_PAGINA));
   // replaceChildren escribe "null" como texto: se quitan los huecos vacíos (como en adminResumen).
   lista.replaceChildren(...[
-    h('div', { class: 'spread' }, h('h2', {}, `${(count || 0).toLocaleString('es-ES')} usuarios`), h('span', { class: 'muted small' }, `Página ${pagina + 1} de ${paginas}`)),
-    ...(data.length ? data.map(u => filaUsuario(u, ctx)) : [h('p', { class: 'empty' }, 'No hay usuarios con esa búsqueda.')]),
+    h('div', { class: 'spread' }, h('h2', {}, `${(count || 0).toLocaleString('es-ES')} ${(count === 1 ? tituloLista.replace(/^usuarios/, 'usuario') : tituloLista)}`), h('span', { class: 'muted small' }, `Página ${pagina + 1} de ${paginas}`)),
+    data.length ? h('div', { class: 'pl-lista' }, ...data.map(u => filaUsuario(u, ctx))) : h('p', { class: 'empty' }, 'No hay usuarios con esa búsqueda.'),
     paginas > 1 ? h('div', { class: 'row end' },
       h('button', { class: 'btn', type: 'button', disabled: pagina === 0, onclick: () => recargar({ pagina: pagina - 1 }) }, 'Anterior'),
       h('button', { class: 'btn', type: 'button', disabled: pagina + 1 >= paginas, onclick: () => recargar({ pagina: pagina + 1 }) }, 'Siguiente')) : null,
   ].filter(Boolean));
+}
+
+/** Fila compacta que se abre en tarjeta al tocarla. Solo una abierta a la vez dentro de la misma lista. */
+function filaPlegable({ inicial, nombre, sub, etiqueta, inactiva = false }, ...cuerpo) {
+  const id = 'pl-' + Math.random().toString(36).slice(2, 9);
+  const detalle = h('div', { class: 'pl-body hidden', id }, ...cuerpo.filter(Boolean));
+  const cab = h('button', {
+    type: 'button', class: 'pl-head', 'aria-expanded': 'false', 'aria-controls': id,
+    onclick: () => {
+      const abrir = detalle.classList.contains('hidden');
+      const lista = fila.parentElement;
+      if (lista) for (const otra of lista.querySelectorAll(':scope > .pl-row.abierta')) {
+        otra.classList.remove('abierta'); otra.querySelector('.pl-body').classList.add('hidden');
+        otra.querySelector('.pl-head').setAttribute('aria-expanded', 'false');
+      }
+      detalle.classList.toggle('hidden', !abrir); fila.classList.toggle('abierta', abrir);
+      cab.setAttribute('aria-expanded', String(abrir));
+    },
+  },
+  h('span', { class: 'user-avatar' }, inicial),
+  h('span', { class: 'pl-txt' }, h('span', { class: 'user-name' }, nombre), h('span', { class: 'muted small ellipsis' }, sub)),
+  etiqueta,
+  h('span', { class: 'pl-chev', 'aria-hidden': 'true' }, '▾'));
+  const fila = h('div', { class: 'pl-row' + (inactiva ? ' inactive' : '') }, cab, detalle);
+  return fila;
+}
+
+/** Vista del principal en Usuarios: solo los administradores secundarios, con cuántos usuarios tiene cada uno. */
+async function listaAdmins(lista, recargar) {
+  const { data, error } = await sb.rpc('resumen_admins');
+  if (error) { lista.replaceChildren(aviso('error', traducirError(error))); return; }
+  const secundarios = data.filter(a => !a.principal);
+  const ids = secundarios.map(a => a.admin_id);
+  const plural = (n, uno, varios) => `${(n || 0).toLocaleString('es-ES')} ${n === 1 ? uno : varios}`;
+  const accion = async (texto, body, peligro = false) => {
+    if (!(await confirmar(texto, 'Confirmar', 'Cancelar', peligro))) return;
+    try { await llamarAdmin(body); toast('Hecho.'); recargar(); } catch (e) { toast(traducirError(e)); }
+  };
+  const total = secundarios.reduce((t, a) => t + (a.usuarios || 0), 0);
+  const filas = secundarios.map(a => {
+    const nombre = a.nombre || a.email;
+    const dato = (n, l, cls = '') => h('div', { class: 'stat ' + cls }, h('div', { class: 'stat-num' }, (n || 0).toLocaleString('es-ES')), h('div', { class: 'stat-label' }, l));
+    return filaPlegable({
+      inicial: nombre.slice(0, 1).toUpperCase(), nombre, sub: a.email, inactiva: !a.activo,
+      etiqueta: h('span', { class: 'pill ' + (a.usuarios ? 'pill-admin' : '') }, plural(a.usuarios, 'usuario', 'usuarios')),
+    },
+    h('div', { class: 'stats stats-mini' },
+      dato(a.en_prueba, 'En prueba'), dato(a.con_acceso, 'Con acceso', 'ok'),
+      dato(a.desactivados, 'Desactivados', 'bad'), dato(a.sin_revisar, 'Sin revisar'), dato(a.conectados, 'Conectados ahora')),
+    h('div', { class: 'user-tags' },
+      h('span', { class: 'pill pill-admin' }, 'Admin secundario'),
+      h('span', { class: 'pill ' + (a.activo ? 'pill-ok' : 'pill-bad') }, a.activo ? 'Activo' : 'Desactivado')),
+    h('div', { class: 'user-actions' },
+      h('button', { class: 'btn sm primary', type: 'button', onclick: () => recargar({ admin: { id: a.admin_id, nombre }, pagina: 0 }) }, 'Ver sus usuarios ›'),
+      menuAcciones([['Cuenta', [
+        ['Quitar rol de administrador', () => accion(`¿Quitar el rol de administrador a ${a.email}? Sus usuarios pasarán a ti.`, { accion: 'rol', id: a.admin_id, rol: 'usuario' })],
+        [a.activo ? 'Desactivar cuenta' : 'Reactivar cuenta', () => accion(
+          a.activo ? `¿Desactivar a ${a.email}? No podrá iniciar sesión.` : `¿Reactivar a ${a.email}?`,
+          { accion: 'activo', id: a.admin_id, activo: !a.activo }, a.activo)],
+      ]]])));
+  });
+  lista.replaceChildren(
+    h('div', { class: 'spread' }, h('h2', {}, plural(secundarios.length, 'administrador secundario', 'administradores secundarios')),
+      h('span', { class: 'muted small' }, plural(total, 'usuario', 'usuarios') + ' en total')),
+    h('p', { class: 'muted small' }, 'Toca uno para ver sus datos. Para nombrar otro, búscalo y usa "Más acciones" → "Hacer administrador".'),
+    h('div', { class: 'pl-lista' }, ...(filas.length ? filas : [h('p', { class: 'empty' }, 'Aún no hay administradores secundarios.')])),
+    h('button', { class: 'btn block directos', type: 'button', onclick: () => recargar({ admin: { id: 'directos', secundarios: ids }, pagina: 0 }) },
+      'Mis usuarios directos ›'));
 }
 
 /** Tarjeta "Invitar a un usuario" (oculta hasta pulsar "Invitar usuario"). */
@@ -1908,26 +1989,28 @@ function filaUsuario(u, { accesos, dispositivos, nombresAdmin, recargar }) {
     ]],
   ];
 
-  return h('div', { class: 'user-row' + (u.activo ? '' : ' inactive') },
-    h('div', { class: 'user-avatar' }, (u.nombre || u.email).slice(0, 1).toUpperCase()),
-    h('div', { class: 'user-main' },
-      h('div', { class: 'user-name' }, u.nombre || 'Sin nombre', yo ? h('span', { class: 'muted small' }, ' (tú)') : null),
-      h('div', { class: 'muted small ellipsis' }, u.email),
-      h('div', { class: 'muted small' }, `Alta ${fechaES(u.creado)} · último acceso ${fechaES(u.ultimo_acceso)}`),
-      h('div', { class: 'muted small' }, textoSesion),
-      esPrincipal() && u.rol === 'usuario'
-        ? h('div', { class: 'muted small' }, `Invitado por: ${u.invitado_por ? (nombresAdmin.get(u.invitado_por) || 'un administrador') : 'nadie (registro antiguo)'}`)
-        : null),
-    h('div', { class: 'user-tags' },
-      h('span', { class: 'pill ' + (u.rol === 'admin' ? 'pill-admin' : '') }, u.principal ? 'Principal' : u.rol === 'admin' ? 'Admin' : 'Usuario'),
-      u.revision === 'pendiente' && esPrincipal() ? h('span', { class: 'pill pill-bad' }, 'Sin revisar') : null,
-      h('span', { class: 'pill ' + (u.activo ? 'pill-ok' : 'pill-bad') }, u.activo ? 'Activo' : 'Desactivado'),
-      h('span', { class: 'pill ' + (u.rol === 'admin' || acceso ? 'pill-ok' : '') }, textoAcceso)),
-    h('div', { class: 'user-actions' },
-      u.rol === 'admin' ? null : h('button', {
-        class: 'btn sm primary', type: 'button', onclick: () => darAcceso(u, recargar),
-      }, acceso ? 'Cambiar acceso' : 'Dar acceso'),
-      menuAcciones(grupos)));
+  const etiquetaEstado = !u.activo ? h('span', { class: 'pill pill-bad' }, 'Desactivado')
+    : u.rol === 'admin' ? h('span', { class: 'pill pill-admin' }, u.principal ? 'Principal' : 'Admin')
+    : h('span', { class: 'pill ' + (acceso ? 'pill-ok' : '') }, acceso ? 'Activo' : 'Prueba');
+  return filaPlegable({
+    inicial: (u.nombre || u.email).slice(0, 1).toUpperCase(),
+    nombre: (u.nombre || 'Sin nombre') + (yo ? ' (tú)' : ''), sub: u.email, etiqueta: etiquetaEstado, inactiva: !u.activo,
+  },
+  h('div', { class: 'muted small' }, `Alta ${fechaES(u.creado)} · último acceso ${fechaES(u.ultimo_acceso)}`),
+  h('div', { class: 'muted small' }, textoSesion),
+  esPrincipal() && u.rol === 'usuario'
+    ? h('div', { class: 'muted small' }, `Invitado por: ${u.invitado_por ? (nombresAdmin.get(u.invitado_por) || 'un administrador') : 'nadie (registro antiguo)'}`)
+    : null,
+  h('div', { class: 'user-tags' },
+    h('span', { class: 'pill ' + (u.rol === 'admin' ? 'pill-admin' : '') }, u.principal ? 'Principal' : u.rol === 'admin' ? 'Admin' : 'Usuario'),
+    u.revision === 'pendiente' && esPrincipal() ? h('span', { class: 'pill pill-bad' }, 'Sin revisar') : null,
+    h('span', { class: 'pill ' + (u.activo ? 'pill-ok' : 'pill-bad') }, u.activo ? 'Activo' : 'Desactivado'),
+    h('span', { class: 'pill ' + (u.rol === 'admin' || acceso ? 'pill-ok' : '') }, textoAcceso)),
+  h('div', { class: 'user-actions' },
+    u.rol === 'admin' ? null : h('button', {
+      class: 'btn sm primary', type: 'button', onclick: () => darAcceso(u, recargar),
+    }, acceso ? 'Cambiar acceso' : 'Dar acceso'),
+    menuAcciones(grupos)));
 }
 
 /** Botón "Más acciones" con un menú desplegable. grupos: [[título, [[texto, fn, peligro?] | falsy, …]], …]. */
