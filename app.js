@@ -104,8 +104,11 @@ const icono = (n, cls = 'ico') => h('span', {
   html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONOS[n] || ''}</svg>`,
 });
 
+/** Pantalla que se va a pintar (para marcar la barra inferior). Se pone antes de render() y render() la consume. */
+let vista = '';
 function render(...nodes) {
   $app().replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false));
+  document.body.dataset.vista = vista; vista = '';
   pintarCabecera();
   window.scrollTo({ top: 0 });
 }
@@ -955,6 +958,22 @@ function pintarCabecera() {
     onclick: e => { e.stopPropagation(); menu.classList.toggle('hidden'); },
   }, iniciales());
   zona.replaceChildren(boton, menu);
+  pintarBarraInferior();
+}
+
+/** Barra inferior (Inicio, Tests, Progreso, Mi cuenta). Se ve solo en esas pantallas (CSS con body[data-vista]). */
+function pintarBarraInferior() {
+  let barra = document.getElementById('nav-inferior');
+  if (!barra) { barra = h('nav', { id: 'nav-inferior', class: 'nav-inferior', 'aria-label': 'Navegación principal' }); document.body.append(barra); }
+  const actual = document.body.dataset.vista;
+  const item = (clave, ico, texto, fn) => h('button', {
+    type: 'button', class: 'nav-item', 'aria-current': actual === clave ? 'page' : null, onclick: () => irA(fn),
+  }, icono(ico), h('span', {}, texto));
+  barra.replaceChildren(
+    item('inicio', 'inicio', 'Inicio', pantallaInicio),
+    item('tests', 'examen', 'Tests', () => pantallaInicio(true)),
+    item('progreso', 'grafico', 'Progreso', pantallaHistorial),
+    item('cuenta', 'perfil', 'Mi cuenta', pantallaPerfil));
 }
 const cerrarMenus = () => document.querySelectorAll('.menu').forEach(m => m.classList.add('hidden'));
 document.addEventListener('click', cerrarMenus);
@@ -1096,8 +1115,9 @@ function textoAcceso() {
   return `Acceso completo hasta el ${fechaES(acceso.hasta)}.`;
 }
 
-function pantallaInicio() {
+function pantallaInicio(irATests = false) {
   pararTimer();
+  if (irATests !== true) irATests = false;
   const p = prefs();
   const tipo = p.tipo;
   const guardada = lsGet(LS.session(), null);
@@ -1109,12 +1129,12 @@ function pantallaInicio() {
         type: 'button', class: 'tipo', 'aria-pressed': String(tipo === k),
         onclick: () => { guardarPref('tipo', k); pantallaInicio(); },
       }, icono(t.icono, 'tipo-ico'), h('span', { class: 'tipo-nombre' }, t.nombre),
-      h('span', { class: 'tipo-sub' }, k === 'mercancias' ? 'Camiones y transporte de carga' : 'Autobuses y transporte de personas'))));
+      h('span', { class: 'tipo-sub' }, `${preguntasDe(objetivosDe(t.obligatorias).map(o => o.id)).length.toLocaleString('es-ES')} preguntas`))));
 
   const nodos = [
     h('div', { class: 'page-head' },
       h('p', { class: 'eyebrow' }, 'Panel de estudio'),
-      h('h1', {}, nombre ? `Hola, ${nombre}` : 'Tests del CAP'),
+      h('h1', {}, nombre ? `¡Hola, ${nombre}! 👋` : 'Tests del CAP'),
       h('p', { class: 'muted' }, 'Elige el CAP que preparas y el tipo de test.')),
     tarjetaAcceso(),
     h('section', { class: 'card' }, h('h2', {}, '¿Qué CAP preparas?'), selector),
@@ -1135,16 +1155,16 @@ function pantallaInicio() {
     const nOblig = preguntasDe(objetivosDe(t.obligatorias).map(o => o.id)).length;
     const nEsp = preguntasDe(objetivosDe([t.especifica]).map(o => o.id)).length;
     const nFall = falladasDe(tipo).length;
-    const modo = (ico, titulo, desc, meta, fn, disabled) => h('button', { class: 'mode', type: 'button', onclick: fn, disabled },
+    const modo = (ico, titulo, desc, meta, fn, disabled, etiqueta) => h('button', { class: 'mode', type: 'button', onclick: fn, disabled },
       icono(ico, 'mode-ico'),
-      h('span', { class: 'mode-txt' }, h('strong', {}, titulo), h('span', { class: 'muted small' }, desc)),
+      h('span', { class: 'mode-txt' }, h('strong', {}, titulo, etiqueta ? h('span', { class: 'mode-tag' }, etiqueta) : null), h('span', { class: 'muted small' }, desc)),
       h('span', { class: 'mode-meta' }, meta), icono('flecha', 'mode-arrow'));
 
-    nodos.push(h('section', { class: 'card' },
+    nodos.push(h('section', { class: 'card', id: 'tests' },
       h('div', { class: 'spread' }, h('h2', {}, `CAP ${t.nombre}`), h('span', { class: 'pill' }, `${nOblig.toLocaleString('es-ES')} preguntas`)),
       h('div', { class: 'modes' },
         modo('examen', 'Simulacro de examen', `Secciones ${t.obligatorias.join('ª y ')}ª · corrección al final`, '100 · 120 min',
-          () => pantallaConfig({ tipo, clase: 'examen' })),
+          () => pantallaConfig({ tipo, clase: 'examen' }), false, 'Recomendado'),
         modo('ampliacion', 'Examen de ampliación', `Solo sección ${t.especifica}ª (${nEsp.toLocaleString('es-ES')} preguntas)`, '25 preguntas',
           () => pantallaConfig({ tipo, clase: 'ampliacion' })),
         modo('temas', 'Practicar por temas', 'Elige objetivos y ve la solución al momento', 'Libre',
@@ -1155,7 +1175,9 @@ function pantallaInicio() {
 
   nodos.push(tarjetaInstalar());
   nodos.push(avisoOrigen());
+  vista = irATests ? 'tests' : 'inicio';
   render(...nodos);
+  if (irATests) { const t = document.getElementById('tests'); if (t) t.scrollIntoView({ block: 'start' }); }
 }
 
 function tarjetaInstalar() {
@@ -1176,7 +1198,7 @@ function tarjetaInstalar() {
           onclick: async () => { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; pantallaInicio(); },
         }, 'Instalar en este dispositivo')
         : h('p', { class: 'small' }, 'En Chrome o Edge: menú ⋮ → "Instalar aplicación".'),
-    h('p', { class: 'muted small' }, 'Instalada funciona sin conexión.'));
+    h('p', { class: 'muted small' }, 'Necesita conexión a internet.'));
 }
 
 /* ---------- configuración del test ---------- */
@@ -1459,15 +1481,15 @@ function pantallaRevision(filtro) {
 
 function tablaResultados(filas, conUsuario = false) {
   if (!filas.length) return h('p', { class: 'empty' }, 'Todavía no hay tests terminados.');
-  return h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
+  return h('div', { class: 'table-wrap' }, h('table', { class: 'table table-res' },
     h('thead', {}, h('tr', {},
       h('th', {}, 'Fecha'), conUsuario ? h('th', {}, 'Usuario') : null, h('th', {}, 'Test'),
       h('th', { class: 'num' }, 'Nota'), h('th', { class: 'num' }, 'Aciertos'), h('th', {}, 'Resultado'))),
     h('tbody', {}, filas.map(f => h('tr', {},
       h('td', { class: 'nowrap' }, fechaES(f.creado, true)),
       conUsuario ? h('td', {}, f.perfiles ? (f.perfiles.nombre || f.perfiles.email) : '—') : null,
-      h('td', {}, `${MODOS[f.modo] || f.modo} · ${TIPOS[f.tipo] ? TIPOS[f.tipo].nombre : f.tipo}`),
-      h('td', { class: 'num' }, `${fmt(Number(f.porcentaje))}%`),
+      h('td', {}, h('span', { class: 'pill pill-test pill-' + f.tipo }, `${MODOS[f.modo] || f.modo} · ${TIPOS[f.tipo] ? TIPOS[f.tipo].nombre : f.tipo}`)),
+      h('td', { class: 'num ' + (Number(f.porcentaje) < 0 ? 'txt-bad' : f.aprobado ? 'txt-ok' : 'txt-info') }, `${fmt(Number(f.porcentaje))}%`),
       h('td', { class: 'num' }, `${f.correctas}/${f.preguntas}`),
       h('td', {}, h('span', { class: 'pill ' + (f.aprobado ? 'pill-ok' : 'pill-bad') }, f.aprobado ? 'Aprobado' : 'Suspenso')))))));
 }
@@ -1475,6 +1497,7 @@ function tablaResultados(filas, conUsuario = false) {
 async function pantallaHistorial() {
   const pendientes = lsGet(LS.cola(), []).length;
   const cont = h('div', {}, h('p', { class: 'muted' }, 'Cargando…'));
+  vista = 'progreso';
   render(
     h('div', { class: 'page-head' }, h('p', { class: 'eyebrow' }, 'Tu progreso'), h('h1', {}, 'Mi historial')),
     pendientes ? aviso('info', `${pendientes} resultado(s) pendientes de enviar. Se guardarán al recuperar la conexión.`) : null,
@@ -1536,6 +1559,7 @@ function pantallaPerfil() {
   campo('password2', 'Repite la contraseña', { type: 'password', autocomplete: 'new-password' }),
   h('div', { class: 'row end' }, btn2));
 
+  vista = 'cuenta';
   render(
     h('div', { class: 'page-head' }, h('p', { class: 'eyebrow' }, 'Cuenta'), h('h1', {}, 'Mi cuenta'),
       h('p', { class: 'muted' }, usuario.email, esAdmin() ? ` · ${nombreRol()}` : '')),
