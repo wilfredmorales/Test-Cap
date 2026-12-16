@@ -519,3 +519,78 @@ h1, h2, h3 { font-weight: 800; }
 .aviso-version-caja strong { display: block; font: 800 1.05rem var(--font-head); margin-bottom: 4px; }
 .aviso-version-caja p { color: var(--muted); }
 .aviso-version-caja .row { margin-top: 6px; }
+
+/* ==== Diseño de la propuesta (dic 2026): barra inferior, tarjetas de CAP, test y historial ==== */
+/* barra inferior: solo en Inicio, Tests, Progreso y Mi cuenta */
+.nav-inferior { display: none; }
+body:is([data-vista="inicio"], [data-vista="tests"], [data-vista="progreso"], [data-vista="cuenta"]):not(.sin-sesion) .nav-inferior {
+  display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+  padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: rgba(11, 20, 38, .94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--border); }
+body:is([data-vista="inicio"], [data-vista="tests"], [data-vista="progreso"], [data-vista="cuenta"]) .container { padding-bottom: 110px; }
+.nav-item { position: relative; display: grid; justify-items: center; gap: 2px; min-height: 52px; padding: 6px 4px 2px; border: 0; background: none;
+  color: var(--muted); font: 600 .72rem var(--font-body); cursor: pointer; }
+.nav-item .ico svg { width: 24px; height: 24px; }
+.nav-item[aria-current="page"] { color: #60a5fa; }
+.nav-item[aria-current="page"]::before { content: ""; position: absolute; top: -6px; left: 25%; right: 25%; height: 3px; border-radius: 0 0 4px 4px; background: #3b82f6; }
+
+/* cabecera: logo en baldosa ámbar */
+.brand img { background: #f59e0b; padding: 4px; border-radius: 10px; width: 36px; height: 36px; }
+
+/* ¿Qué CAP preparas?: tarjetas grandes centradas con su número de preguntas */
+.tipo { justify-items: center; text-align: center; padding: 18px 12px; gap: 8px; }
+.tipo-ico svg { width: 64px; height: 64px; stroke-width: 1.5; }
+.tipo-nombre { font-size: 1.15rem; }
+.tipo-sub, .tipo-grid .tipo-sub { display: inline-block !important; font-size: .75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+  background: rgba(59, 130, 246, .3); color: #dbeafe; }
+.tipo-grid > .tipo:nth-child(2) .tipo-sub { background: #f59e0b; color: #231400; }
+.tipo[aria-pressed="false"] { opacity: .8; }
+
+/* modos de test */
+.modes { display: grid; gap: 10px; }
+.mode { border-radius: 16px; }
+.mode-ico { width: 44px; height: 44px; border-radius: 12px; }
+.mode-tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; font: 700 .7rem var(--font-body);
+  background: rgba(16, 185, 129, .18); color: #34d399; vertical-align: middle; }
+.mode-meta { padding: 3px 9px; border-radius: 999px; background: rgba(245, 158, 11, .16); color: #fbbf24; }
+
+/* test */
+.timer { background: rgba(245, 158, 11, .18); color: #fbbf24; }
+.progress { height: 8px; background: var(--surface-3); }
+.progress > div { background: linear-gradient(90deg, #0284c7, #3b82f6, #10b981); }
+.question-card { position: relative; overflow: hidden; }
+.question-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899, #f59e0b); }
+.q-meta .badge:first-child { background: rgba(139, 92, 246, .2); color: #c4b5fd; }
+.q-meta .badge + .badge { background: rgba(2, 132, 199, .22); color: #7dd3fc; }
+.options > .option:nth-child(2) { background: rgba(245, 158, 11, .07); }
+.options > .option:nth-child(3) { background: rgba(16, 185, 129, .07); }
+.options > .option:nth-child(4) { background: rgba(139, 92, 246, .08); }
+.option .letter { width: 32px; height: 32px; border-radius: 10px; font-weight: 800; }
+.test-nav { position: sticky; bottom: 0; z-index: 5; margin: 0 -4px 0; padding: 12px 4px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0), var(--bg) 30%); }
+.test-nav .btn.danger { background: linear-gradient(135deg, #f43f5e, #e11d48); border-color: transparent; color: #fff; }
+
+/* historial */
+.pill-test { font-weight: 700; }
+.pill-mercancias { background: rgba(59, 130, 246, .2); color: #93c5fd; }
+.pill-viajeros { background: rgba(245, 158, 11, .2); color: #fcd34d; }
+.txt-info { color: #60a5fa; font-weight: 700; }
+.stats > .stat { min-height: 96px; display: flex; flex-direction: column; justify-content: center; }
+.stat-num { font-size: 1.9rem; }
+@media (max-width: 520px) {
+  .table { font-size: .8rem; }
+  .table th, .table td { padding: 8px 5px; }
+  .table td.nowrap { white-space: normal; min-width: 72px; }
+  .pill-test { font-size: .7rem; white-space: normal; line-height: 1.25; }
+}
+.mode-txt strong { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
+.test-head > div { display: grid; gap: 4px; justify-items: start; }
+.test-head strong { font: 800 1.1rem var(--font-head); }
+@media (max-width: 520px) {
+  .test-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .test-nav .btn { padding: 8px 6px; font-size: .9rem; }
+  .test-nav .btn.danger { grid-column: auto; order: 3; }
+}
+@media (max-width: 520px) {
+  .table-res th:last-child, .table-res td:last-child { display: none; }
+}
