@@ -2345,12 +2345,93 @@ async function irANuevaClave() {
   else pantallaNuevaClave();
 }
 
-async function init() {
+/* --- actualizaciones y conexión (spec 009) --- */
+
+/** Versión de la app. Para obligar a todos a actualizar: súbela y pon el mismo número en "minima" de version.json. */
+const APP_VERSION = 20261216;
+let firmaApp = null;
+
+/** Huella de app.js publicado (cambia con cada publicación en GitHub Pages). */
+async function firmaPublicada() {
+  const r = await fetch('app.js', { method: 'HEAD', cache: 'no-store' });
+  return r.ok ? (r.headers.get('etag') || r.headers.get('last-modified')) : null;
+}
+
+/** versionCode del APK instalado (null en la web o en un APK sin el plugin App). */
+async function buildApk() {
+  const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (!App || !App.getInfo) return null;
+  try { const n = Number((await App.getInfo()).build); return Number.isFinite(n) ? n : null; } catch { return null; }
+}
+
+/** Mira si hay versión nueva, obligatoria o un APK mínimo. Se llama al abrir, al volver a la app y cada 5 minutos. */
+async function comprobarVersion() {
+  if (!navigator.onLine || !/^https?:$/.test(location.protocol)) return;
   try {
-    if (!window.Capacitor && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+    const [firma, v] = await Promise.all([
+      firmaPublicada(),
+      fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)),
+    ]);
+    if (v) {
+      const build = await buildApk();
+      if (build != null && v.apk_minimo && build < v.apk_minimo) return avisoVersion('apk', v);
+      if (v.minima && APP_VERSION < v.minima) return avisoVersion('obligatoria', v);
     }
-  } catch { /* sin modo offline */ }
+    if (!firma) return;
+    if (firmaApp == null) firmaApp = firma;
+    else if (firma !== firmaApp) avisoVersion('nueva', v);
+  } catch { /* sin datos de versión: se vuelve a mirar más tarde */ }
+}
+
+/** Barra "Hay una versión nueva". "obligatoria" y "apk" no se pueden cerrar. */
+function avisoVersion(tipo, v) {
+  const previo = document.getElementById('aviso-version');
+  if (previo && previo.dataset.tipo === tipo) return;
+  if (previo) previo.remove();
+  const bloquea = tipo !== 'nueva';
+  const textos = {
+    nueva: ['Hay una versión nueva de Test CAP', 'Actualiza para tener los últimos cambios.'],
+    obligatoria: ['Actualización obligatoria', 'Hay que actualizar para seguir usando la app. Si estás en un test, se perderá el que llevas.'],
+    apk: ['Instala la nueva versión de la app', 'Descárgala, ábrela y pulsa "Actualizar". Tus datos se mantienen.'],
+  };
+  const [titulo, texto] = textos[tipo];
+  const urlApk = (v && v.apk_url) || 'https://github.com/wilfredmorales/Test-Cap/raw/main/dist/test-cap.apk';
+  const aviso = h('div', { id: 'aviso-version', class: 'aviso-version' + (bloquea ? ' bloquea' : ''), 'data-tipo': tipo, role: 'alertdialog', 'aria-labelledby': 'aviso-version-t' },
+    h('div', { class: 'aviso-version-caja' },
+      h('strong', { id: 'aviso-version-t' }, titulo),
+      h('p', { class: 'small' }, texto),
+      h('div', { class: 'row' },
+        tipo === 'apk'
+          ? h('a', { class: 'btn primary', href: urlApk, target: '_blank', rel: 'noopener' }, 'Descargar')
+          : h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Actualizar'),
+        bloquea ? null : h('button', { class: 'btn', type: 'button', onclick: () => aviso.remove() }, 'Más tarde'))));
+  document.body.append(aviso);
+}
+
+/** La app funciona solo con internet: sin conexión, una capa lo dice y bloquea hasta que vuelva. */
+function pintarConexion() {
+  const capa = document.getElementById('sin-conexion');
+  if (navigator.onLine) { if (capa) capa.remove(); return; }
+  if (capa) return;
+  document.body.append(h('div', { id: 'sin-conexion', class: 'aviso-version bloquea', role: 'alertdialog', 'aria-labelledby': 'sin-conexion-t' },
+    h('div', { class: 'aviso-version-caja' },
+      h('strong', { id: 'sin-conexion-t' }, 'Sin conexión a internet'),
+      h('p', { class: 'small' }, 'Test CAP necesita internet. Esto se quita solo al volver la conexión.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Reintentar')))));
+}
+window.addEventListener('offline', pintarConexion);
+window.addEventListener('online', () => { pintarConexion(); comprobarVersion(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') comprobarVersion(); });
+
+async function init() {
+  // Sin modo sin conexión (spec 009): se dan de baja los service workers y cachés que quedaran.
+  try {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+    if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
+  } catch { /* nada que limpiar */ }
+  pintarConexion();
+  comprobarVersion();
+  setInterval(comprobarVersion, 5 * 60 * 1000);
   if (!window.supabase) return errorFatal('No se pudo iniciar', 'Falta la librería de cuentas. Recarga la página.');
 
   // Errores que vuelven en el enlace del correo (caducado, ya usado...)
