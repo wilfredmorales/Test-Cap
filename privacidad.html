@@ -2,12 +2,12 @@
 <html lang="es" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Política de privacidad · Test CAP</title>
   <meta name="theme-color" content="#0f2347">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="vendor/fonts/fuentes.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -20,7 +20,7 @@
   <main class="container legal">
     <p class="eyebrow">Información legal</p>
     <h1>Política de privacidad</h1>
-    <p class="muted">Última actualización: 26 de noviembre de 2026 (añadido Cloudflare Turnstile)</p>
+    <p class="muted">Última actualización: 19 de diciembre de 2026 (quién ve tus datos dentro de la app y fuentes sin Google)</p>
 
     <section class="card">
       <h2>App no oficial</h2>
@@ -35,7 +35,8 @@
     <section class="card">
       <h2>Quién es el responsable</h2>
       <p><strong>Wilfredo Morales</strong>, titular de la aplicación Test CAP.
-        Contacto para cualquier cuestión sobre tus datos: <strong>testcap.app.sup@gmail.com</strong>.</p>
+        Contacto para cualquier cuestión sobre tus datos: <strong>testcap.app.sup@gmail.com</strong>.
+        Sus datos completos (NIF y domicilio) están en el <a href="aviso-legal.html">aviso legal</a>.</p>
     </section>
 
     <section class="card">
@@ -44,14 +45,33 @@
         <thead><tr><th>Dato</th><th>Para qué</th></tr></thead>
         <tbody>
           <tr><td>Correo electrónico y contraseña (cifrada)</td><td>Crear tu cuenta, iniciar sesión, confirmar tu correo y recuperar la contraseña.</td></tr>
-          <tr><td>Nombre</td><td>Saludarte en la app y que el administrador identifique tu cuenta.</td></tr>
+          <tr><td>Nombre</td><td>Saludarte en la app y que tu administrador identifique tu cuenta.</td></tr>
+          <tr><td>Quién te invitó, estado de tu cuenta y notas de alta o revisión que escriba tu administrador</td><td>Gestionar las invitaciones y el acceso a la app.</td></tr>
           <tr><td>Resultados de los tests (fecha, tipo, aciertos, nota)</td><td>Mostrarte tu historial y calcular estadísticas generales de uso.</td></tr>
-          <tr><td>Fecha del último acceso y datos técnicos de la conexión (dirección IP, navegador)</td><td>Seguridad: detectar accesos indebidos y abusos. Quedan en los registros del servidor.</td></tr>
+          <tr><td>Fecha del último acceso y datos técnicos de la conexión (dirección IP, navegador)</td><td>Seguridad: detectar accesos indebidos y abusos, y que tu cuenta solo esté abierta en un dispositivo. La IP queda solo en los registros del servidor.</td></tr>
           <tr><td>Verificación en dos pasos (solo administradores)</td><td>Proteger el panel de administración.</td></tr>
         </tbody>
       </table>
       <p>No usamos tus datos para publicidad, no los vendemos y no hacemos perfiles comerciales.
         Las preguntas de los tests son las del banco oficial del Ministerio de Transportes.</p>
+    </section>
+
+    <section class="card" id="quien-ve-tus-datos">
+      <h2>Quién ve tus datos dentro de la app</h2>
+      <p>Además del responsable, a la app se accede por invitación de un <strong>administrador</strong>. Puede haber
+        varios: el responsable (administrador principal) y otras personas a las que él da ese papel
+        (administradores secundarios).</p>
+      <ul>
+        <li><strong>Tu administrador</strong> (el que te invitó) ve tu nombre, tu correo, la fecha de alta y del último
+          acceso, si tu cuenta está activa y tiene acceso completo, las notas de alta o revisión y si tienes una sesión
+          abierta (tipo de navegador y hora de la última actividad). <strong>No ve</strong> tu contraseña, tu dirección
+          IP ni el detalle de tus tests.</li>
+        <li>Puede desactivar tu cuenta, cerrar tus sesiones o eliminarla.</li>
+        <li>El administrador principal ve los datos de los administradores secundarios y cuántos usuarios tiene cada
+          uno.</li>
+      </ul>
+      <p>Los administradores secundarios actúan bajo la autoridad del responsable, solo pueden usar estos datos para
+        gestionar el acceso a la app y se comprometen por escrito a guardar secreto, también cuando dejen de serlo.</p>
     </section>
 
     <section class="card">
@@ -125,6 +145,7 @@
       <p>Si la cambiamos, actualizaremos la fecha de arriba y, si el cambio es importante, te avisaremos en la app.</p>
     </section>
 
+    <p class="small"><a href="aviso-legal.html">Aviso legal</a> · <a href="condiciones.html">Condiciones de compra</a></p>
     <p><a class="btn" href="./">← Volver a la app</a></p>
   </main>
 </body>
