@@ -1438,9 +1438,6 @@ function pantallaTest() {
         h('span', { class: 'badge' }, `COD ${q.c}`))),
     h('p', { class: 'question' }, q.p),
     h('div', { class: 'options' }, opciones),
-    mostrar ? h('div', { class: `feedback ${elegida === q.r ? 'ok' : 'bad'}` },
-      h('strong', {}, elegida === q.r ? 'Correcta' : `Incorrecta · la buena es la ${q.r}`),
-      q.n ? h('span', { class: 'small' }, `Norma: ${q.n}`) : null) : null,
     session.feedback === 'final' && elegida ? h('p', { class: 'muted small' }, 'Pulsa otra vez tu respuesta para dejarla en blanco.') : null);
   // Deslizar a izquierda/derecha sobre la pregunta para pasar a la siguiente/anterior.
   let x0 = null, y0 = null;
