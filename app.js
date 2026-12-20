@@ -2457,7 +2457,7 @@ async function irANuevaClave() {
 /* --- actualizaciones y conexión (spec 009) --- */
 
 /** Versión de la app. Para obligar a todos a actualizar: súbela y pon el mismo número en "minima" de version.json. */
-const APP_VERSION = 20261216;
+const APP_VERSION = 20261220;
 let firmaApp = null;
 
 /** Huella de app.js publicado (cambia con cada publicación en GitHub Pages). */
