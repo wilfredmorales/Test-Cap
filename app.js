@@ -145,8 +145,34 @@ function render(...nodes) {
   $app().replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false));
   document.body.dataset.vista = vista; vista = '';
   pintarCabecera();
-  window.scrollTo({ top: 0 });
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
+
+/* ---------- animaciones de entrada al hacer scroll ---------- */
+const SEL_ENTRADA = '.pl-row, .user-row, .version-row, .card:not(.question-card)';
+const sinMovimiento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const obsEntrada = 'IntersectionObserver' in window ? new IntersectionObserver(entradas => {
+  entradas.filter(e => e.isIntersecting).forEach((e, i) => {
+    const el = e.target;
+    obsEntrada.unobserve(el);
+    el.style.transitionDelay = `${Math.min(i, 6) * 50}ms`;
+    el.classList.add('in');
+    el.addEventListener('transitionend', () => { el.classList.remove('rv', 'in'); el.style.transitionDelay = ''; }, { once: true });
+  });
+}, { threshold: 0.12 }) : null;
+function prepararEntrada(el) {
+  if (!obsEntrada || el.dataset.entrada || sinMovimiento()) return;
+  el.dataset.entrada = '1';
+  el.classList.add('rv');
+  obsEntrada.observe(el);
+}
+if (obsEntrada && $app()) new MutationObserver(cambios => {
+  for (const m of cambios) for (const n of m.addedNodes) {
+    if (!(n instanceof Element)) continue;
+    if (n.matches(SEL_ENTRADA)) prepararEntrada(n);
+    n.querySelectorAll(SEL_ENTRADA).forEach(prepararEntrada);
+  }
+}).observe($app(), { childList: true, subtree: true });
 
 function toast(msg, ms = 3800) {
   const t = document.getElementById('toast');
@@ -1364,6 +1390,8 @@ function arrancarTimer() {
   timerId = setInterval(tick, 1000);
 }
 
+let animTest = { dir: 0, pct: null, clave: null }; // dirección del último cambio de pregunta y progreso pintado
+
 function pantallaTest() {
   if (session.finEn && Date.now() >= session.finEn) return terminarTest();
   session.ids = session.ids.filter(c => porCodigo.has(c));
@@ -1378,7 +1406,7 @@ function pantallaTest() {
   const obj = banco.objetivos.find(o => o.id === q.o);
   const total = session.ids.length;
   const respondidas = Object.keys(session.respuestas).length;
-  const ir = i => { session.idx = i; guardarSesion(); pantallaTest(); };
+  const ir = i => { animTest.dir = i > session.idx ? 1 : -1; session.idx = i; guardarSesion(); pantallaTest(); };
 
   const opciones = q.a.map((texto, i) => {
     const L = letra(i);
@@ -1396,24 +1424,42 @@ function pantallaTest() {
   });
   const ultima = session.idx === total - 1;
 
+  const clave = session.ids[0] + ':' + total;
+  if (animTest.clave !== clave) { animTest.clave = clave; animTest.pct = null; }
+  const pct = ((session.idx + 1) / total) * 100;
+  const barra = h('div', { style: `width:${animTest.pct ?? pct}%` });
+  animTest.pct = pct;
+  const dir = animTest.dir; animTest.dir = 0;
+  const tarjeta = h('section', { class: 'card question-card' + (dir > 0 ? ' q-next' : dir < 0 ? ' q-prev' : '') },
+    h('div', { class: 'q-meta' },
+      h('span', { class: 'q-num' }, `Pregunta ${session.idx + 1}`, h('span', { class: 'muted' }, ` / ${total}`)),
+      h('span', { class: 'badges' },
+        h('span', { class: 'badge', title: obj ? obj.titulo : '' }, `Objetivo ${q.o}`),
+        h('span', { class: 'badge' }, `COD ${q.c}`))),
+    h('p', { class: 'question' }, q.p),
+    h('div', { class: 'options' }, opciones),
+    mostrar ? h('div', { class: `feedback ${elegida === q.r ? 'ok' : 'bad'}` },
+      h('strong', {}, elegida === q.r ? 'Correcta' : `Incorrecta · la buena es la ${q.r}`),
+      q.n ? h('span', { class: 'small' }, `Norma: ${q.n}`) : null) : null,
+    session.feedback === 'final' && elegida ? h('p', { class: 'muted small' }, 'Pulsa otra vez tu respuesta para dejarla en blanco.') : null);
+  // Deslizar a izquierda/derecha sobre la pregunta para pasar a la siguiente/anterior.
+  let x0 = null, y0 = null;
+  tarjeta.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  tarjeta.addEventListener('touchend', e => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0 && session.idx < total - 1) ir(session.idx + 1);
+    else if (dx > 0 && session.idx > 0) ir(session.idx - 1);
+  }, { passive: true });
+
   render(
     h('div', { class: 'test-head' },
       h('div', {}, h('p', { class: 'eyebrow' }, MODOS[session.clase]), h('strong', {}, session.titulo)),
       h('span', { class: 'muted small' }, `${respondidas}/${total} respondidas`)),
-    h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': session.idx + 1 },
-      h('div', { style: `width:${((session.idx + 1) / total) * 100}%` })),
-    h('section', { class: 'card question-card' },
-      h('div', { class: 'q-meta' },
-        h('span', { class: 'q-num' }, `Pregunta ${session.idx + 1}`, h('span', { class: 'muted' }, ` / ${total}`)),
-        h('span', { class: 'badges' },
-          h('span', { class: 'badge', title: obj ? obj.titulo : '' }, `Objetivo ${q.o}`),
-          h('span', { class: 'badge' }, `COD ${q.c}`))),
-      h('p', { class: 'question' }, q.p),
-      h('div', { class: 'options' }, opciones),
-      mostrar ? h('div', { class: `feedback ${elegida === q.r ? 'ok' : 'bad'}` },
-        h('strong', {}, elegida === q.r ? 'Correcta' : `Incorrecta · la buena es la ${q.r}`),
-        q.n ? h('span', { class: 'small' }, `Norma: ${q.n}`) : null) : null,
-      session.feedback === 'final' && elegida ? h('p', { class: 'muted small' }, 'Pulsa otra vez tu respuesta para dejarla en blanco.') : null),
+    h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': session.idx + 1 }, barra),
+    tarjeta,
     h('div', { class: 'row test-nav' },
       ultima ? null : h('button', { class: 'btn danger', type: 'button', onclick: confirmarTerminar }, 'Terminar test'),
       h('span', { class: 'grow' }),
@@ -1421,6 +1467,8 @@ function pantallaTest() {
       ultima
         ? h('button', { class: 'btn primary', type: 'button', onclick: confirmarTerminar }, 'Terminar test')
         : h('button', { class: 'btn primary', type: 'button', onclick: () => ir(session.idx + 1) }, elegida ? 'Siguiente' : 'Saltar')));
+  // La barra se pinta con el progreso anterior y crece hasta el nuevo.
+  requestAnimationFrame(() => requestAnimationFrame(() => { barra.style.width = `${pct}%`; }));
 }
 
 async function confirmarTerminar() {
