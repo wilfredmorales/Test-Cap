@@ -4,7 +4,7 @@
   "version": "1.2.0",
   "description": "Tests del CAP de mercancías y viajeros",
   "scripts": {
-    "www": "rm -rf www && mkdir -p www && cp -r index.html privacidad.html condiciones.html sin-conexion.html version.json app.js styles.css manifest.webmanifest icons vendor www/",
+    "www": "rm -rf www && mkdir -p www && cp -r index.html privacidad.html condiciones.html aviso-legal.html sin-conexion.html version.json app.js styles.css manifest.webmanifest icons vendor www/",
     "mapa": "node scripts/mapa.mjs",
     "impacto": "node scripts/mapa.mjs --impacto",
     "mapa:estado": "node scripts/mapa.mjs --estado",

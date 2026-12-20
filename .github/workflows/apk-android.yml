@@ -11,6 +11,8 @@ on:
     paths:
       - index.html
       - privacidad.html
+      - condiciones.html
+      - aviso-legal.html
       - app.js
       - styles.css
       - icons/**

@@ -63,6 +63,8 @@ y el workflow `actualizar-banco`.
 
 Cupones, suscripciones, facturas propias, Play Store (exigiría Google Play Billing). Siguiente hito: condiciones de
 venta y política de privacidad actualizadas, antes de activar el modo real.
+**Bloqueante legal (19-12-2026):** no activar el modo real sin completar el checklist de
+`docs/legal/cumplimiento.md` (NIF y domicilio en el aviso legal, anonimizar compras al borrar la cuenta).
 
 ## 8. Decisiones (27-11-2026)
 

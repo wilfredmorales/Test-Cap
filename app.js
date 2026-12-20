@@ -799,7 +799,8 @@ function pantallaLogin({ error, info, email = '' } = {}) {
   render(marcoAcceso('Iniciar sesión', 'Entra con tu cuenta para hacer tests y guardar tu progreso.',
     form,
     h('p', { class: 'auth-alt' }, '¿No tienes cuenta? Se entra solo por invitación: pídesela a tu administrador.'),
-    h('p', { class: 'auth-alt small' }, h('a', { href: 'privacidad.html' }, 'Política de privacidad'))));
+    h('p', { class: 'auth-alt small' }, h('a', { href: 'privacidad.html' }, 'Política de privacidad'), ' · ',
+      h('a', { href: 'aviso-legal.html' }, 'Aviso legal'))));
 }
 
 function pantallaRegistro(email = '') {
@@ -1609,7 +1610,8 @@ function pantallaPerfil() {
       h('button', { class: 'btn danger', type: 'button', onclick: cerrarSesion }, 'Cerrar sesión')),
     h('section', { class: 'card' }, h('h2', {}, 'Privacidad y datos'),
       h('p', { class: 'small' }, 'Consulta qué datos guardamos y para qué en la ',
-        h('a', { href: 'privacidad.html' }, 'política de privacidad'), '.'),
+        h('a', { href: 'privacidad.html' }, 'política de privacidad'), '. Datos del titular en el ',
+        h('a', { href: 'aviso-legal.html' }, 'aviso legal'), '.'),
       h('p', { class: 'muted small' }, 'Eliminar la cuenta borra para siempre tu perfil y todos tus resultados. No se puede deshacer.'),
       h('button', { class: 'btn danger', type: 'button', onclick: eliminarMiCuenta }, 'Eliminar mi cuenta')));
 }
