@@ -177,6 +177,7 @@ dice PASA o FALLA. Lo hace `scripts/ensayo-restauracion.py`: si cambias un paso 
 |---|---|---|
 | 22-12-2026 | Base local desechable (imagen oficial de Supabase, Postgres 17.6) con datos inventados | Pasos 1 a 5 correctos: 9 tablas idénticas al original, pruebas de seguridad 73 PASA y 0 FALLA, inicio de sesión con la contraseña de antes y con código de dos pasos |
 | 22-12-2026 | Ensayo automático en GitHub con la copia real del 20-12-2026 (sin el bot de trading) | Pasos 1 a 5 correctos: todas las tablas idénticas, 73 PASA y 0 FALLA |
+| 22-12-2026 | Ensayo automático en GitHub con una copia real de ese día, con el bot de trading | Igual de bien: también las 18 tablas del bot, sus funciones y sus permisos |
 
 **Falta por probar**: un proyecto de Supabase de verdad, el paso 6 y volver a poner en marcha el bot. Repite el ensayo
 cuando cambie una migración o el workflow de la copia.
