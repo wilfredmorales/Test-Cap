@@ -1,8 +1,8 @@
 Test CAP · APK publicacion
-Compilado: 2026-12-22T00:58:46Z · commit df1f65e
-Versión: versionName "1.2.0" · versionCode 178
-SHA-256 del APK: 93a3bfef5d22b1aace5d5908090a780e9f53b4aa5e76fc6c7d899e820a79155c
-SHA-256 del AAB: c159e2f22e58e823a616d367df0c3fa046728dd51c55026ef22d92bf07a714ae
+Compilado: 2026-12-22T09:37:59Z · commit 55f7a86
+Versión: versionName "1.2.0" · versionCode 180
+SHA-256 del APK: 4a5504e97dc7af4978f86407ecc3686f05ef0bcb41cdb51b0bfcd01f833c50ab
+SHA-256 del AAB: b0018a591232c97970f9274c7f3dcefad768c277405d8509774d20dcbc5b18c8
 Certificado de firma:
 V2 Signer: certificate DN: CN=Test CAP
 V2 Signer: certificate SHA-256 digest: b39e23ef96be1349f5c586272f9641390846b4ca6f27cb8156496bb9c09e2a39
