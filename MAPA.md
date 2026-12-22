@@ -35,13 +35,13 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
 | Permisos de la base de datos (RLS, RPC) | `supabase/migrations/` (nueva migración + su `_down`) | probar con `supabase/tests/seguridad_rls.sql` |
 | Estilos y colores | `styles.css` | — |
 | Seguridad de la página (CSP), carga de scripts | `index.html` | — |
-| Aviso de versión nueva, versión mínima, APK mínimo, pantalla sin conexión | `app.js` + `version.json` | actualizaciones y conexión → `comprobarVersion()`, `avisoVersion()`, `pintarConexion()`, `APP_VERSION` |
+| Aviso de versión nueva, versión mínima, APK mínimo, pantalla sin conexión | `app.js` + `version.json` | actualizaciones y conexión → `comprobarVersion()`, `avisoVersion()`, `comprobarRed()`, `pintarConexion()`, `APP_VERSION` |
 | La app es solo con internet (`sw.js` se da de baja; el APK carga la web) | `sw.js`, `capacitor.config.json`, `sin-conexion.html` | — |
 | Compilar el APK | `.github/workflows/apk-android.yml`, `capacitor.config.json` | — |
 
 ## Inventario (automático, no editar a mano)
 <!-- AUTO:INICIO -->
-- **app.js** (2570 líneas) ⚠️ grande, valorar dividir
+- **app.js** (2603 líneas) ⚠️ grande, valorar dividir
   - 📁 configuración
     - `esAdmin()` — función · ← usada por `cerrarSesion()`, `esPrincipal()`, `nombreRol()`, `pantallaAdmin()`, `pantallaPerfil()`, `pintarCabecera()`, `seccionMfa()`
     - `esPrincipal()` — función · ← usada por `adminResumen()`, `adminUsuarios()`, `filaUsuario()`, `formularioInvitar()`, `nombreRol()`, `pantallaAdmin()`, `pestanasAdmin()`, `seccionMfa()`
@@ -117,7 +117,7 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
     - `pantallaRecuperar()` — función · ← usada por `pantallaLogin()`
     - `pantallaNuevaClave()` — función · ← usada por `init()`, `irANuevaClave()`
   - 📁 la cuenta sigue existiendo y activa
-    - `comprobarCuentaViva()` — función · 🗄️ RPC `mi_sesion_vigente`, tabla `perfiles` · ← usada por inicio (app.js)
+    - `comprobarCuentaViva()` — función · 🗄️ RPC `mi_sesion_vigente`, tabla `perfiles` · ← usada por `comprobarRed()`, inicio (app.js)
     - `expulsar()` — función · ← usada por `comprobarCuentaViva()`, `eliminarMiCuenta()`
   - 📁 cabecera y menú de cuenta
     - `iniciales()` — función · ← usada por `pintarCabecera()`
@@ -135,7 +135,7 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
     - `falladasDe()` — función · ← usada por `pantallaConfig()`, `pantallaInicio()`
   - 📁 resultados en el servidor (con cola sin conexión)
     - `encolarResultado()` — función · ← usada por `terminarTest()`
-    - `vaciarCola()` — función · 🗄️ tabla `resultados` · ← usada por `encolarResultado()`, `entrarConSesion()`, `init()`, inicio (app.js)
+    - `vaciarCola()` — función · 🗄️ tabla `resultados` · ← usada por `comprobarRed()`, `encolarResultado()`, `entrarConSesion()`, `init()`, inicio (app.js)
   - 📁 pantalla de inicio
     - `avisoOrigen()` — función · ← usada por `marcoAcceso()`, `pantallaInicio()`
     - `tarjetaAcceso()` — función · ← usada por `pantallaInicio()`
@@ -227,9 +227,11 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
   - 📁 actualizaciones y conexión (spec 009)
     - `firmaPublicada()` — función · ← usada por `comprobarVersion()`
     - `buildApk()` — función · ← usada por `comprobarVersion()`
-    - `comprobarVersion()` — función · ← usada por `init()`, inicio (app.js)
+    - `comprobarVersion()` — función · ← usada por `comprobarRed()`, `init()`, inicio (app.js)
     - `avisoVersion()` — función · ← usada por `comprobarVersion()`
-    - `pintarConexion()` — función · ← usada por `init()`, inicio (app.js)
+    - `respondeLaWeb()` — función · ← usada por `comprobarRed()`
+    - `comprobarRed()` — función · ← usada por `init()`, `pintarConexion()`, inicio (app.js)
+    - `pintarConexion()` — función · ← usada por `comprobarRed()`, `init()`, inicio (app.js)
     - `init()` — función · ← usada por inicio (app.js)
 - **aviso-legal.html** (75 líneas)
 - **condiciones.html** (88 líneas)
@@ -516,8 +518,10 @@ flowchart LR
     app_js_buildApk_2467["buildApk()"]
     app_js_comprobarVersion_2474["comprobarVersion()"]
     app_js_avisoVersion_2493["avisoVersion()"]
-    app_js_pintarConexion_2518["pintarConexion()"]
-    app_js_init_2532["init()"]
+    app_js_respondeLaWeb_2523["respondeLaWeb()"]
+    app_js_comprobarRed_2531["comprobarRed()"]
+    app_js_pintarConexion_2548["pintarConexion()"]
+    app_js_init_2563["init()"]
   end
   subgraph supabase_functions_admin_usuarios_index_ts["supabase/functions/admin-usuarios/index.ts"]
     supabase_functions_admin_usuarios_index_ts_respuesta_14["respuesta()"]
@@ -625,6 +629,11 @@ flowchart LR
   app_js_comprobarCuentaViva_948 --> app_js_expulsar_984
   app_js_comprobarCuentaViva_948 --> app_js_pantallaInicio_1180
   app_js_comprobarCuentaViva_948 --> app_js_sincronizarBanco_330
+  app_js_comprobarRed_2531 --> app_js_comprobarCuentaViva_948
+  app_js_comprobarRed_2531 --> app_js_comprobarVersion_2474
+  app_js_comprobarRed_2531 --> app_js_pintarConexion_2548
+  app_js_comprobarRed_2531 --> app_js_respondeLaWeb_2523
+  app_js_comprobarRed_2531 --> app_js_vaciarCola_1088
   app_js_comprobarVersion_2474 --> app_js_avisoVersion_2493
   app_js_comprobarVersion_2474 --> app_js_buildApk_2467
   app_js_comprobarVersion_2474 --> app_js_firmaPublicada_2461
@@ -673,11 +682,6 @@ flowchart LR
   app_js_errorFatal_2442 --> app_js_h_66
   app_js_errorFatal_2442 --> app_js_render_144
   app_js_esPrincipal_39 --> app_js_esAdmin_38
-  app_js_expulsar_984 --> app_js_pantallaLogin_781
-  app_js_expulsar_984 --> app_js_pararTimer_1376
-  app_js_expulsar_984 --> app_js_salirDeSupabase_563
-  app_js_falladasDe_1072 --> app_js_LS_stats_261
-  app_js_falladasDe_1072 --> app_js_lsGet_255
 ```
-_(Diagrama recortado: 510 relaciones; la lista de arriba está completa.)_
+_(Diagrama recortado: 517 relaciones; la lista de arriba está completa.)_
 <!-- AUTO:FIN -->

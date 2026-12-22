@@ -18,6 +18,9 @@ Ninguna tabla. Archivos: `version.json` (manual), `capacitor.config.json`, `sw.j
 - Versión nueva: se compara la huella (ETag/Last-Modified) de `app.js` publicado con la del arranque. Al abrir, al volver a la app y cada 5 min.
 - Obligatoria web: `APP_VERSION` (app.js) < `minima` (version.json) → aviso que no se cierra.
 - APK mínimo: versionCode instalado (plugin `@capacitor/app`) < `apk_minimo` → aviso con "Descargar".
+- Red: no basta `navigator.onLine` (en el APK sin permiso de red dice siempre que sí). `comprobarRed()` pide `version.json`
+  a la web al abrir, al volver a la app y cada 15 s con la app a la vista. Dos fallos seguidos → capa que bloquea todo, también los test.
+  El APK declara `ACCESS_NETWORK_STATE` para enterarse al momento.
 - `sw.js` pasa a borrar cachés y darse de baja (adiós modo sin conexión).
 
 ## 4. Permisos
@@ -28,9 +31,13 @@ Sin cambios. CSP sin cambios (todo es del mismo origen).
 - El APK cambia de origen (`apk.wilfredmorales.github.io` → `wilfredmorales.github.io`): **hay que volver a iniciar sesión una vez**.
 - Aviso "Actualizar" durante un test: "Más tarde" lo deja seguir; la obligatoria avisa de que se pierde el test en curso.
 
+- Corte durante un test: la capa lo tapa y el test sigue donde estaba al volver la red. El tiempo **no se para**.
+- Microcorte (falla una sola petición): no se bloquea.
+
 ## 6. Criterios de aceptación
 1. Publicar un cambio → quien tiene la app abierta ve el aviso en ≤ 5 min o al volver a ella. (Probado en navegador local.)
-2. Modo avión → capa "Sin conexión"; al volver la red, se quita sola. (Probado en navegador local.)
+2. Modo avión → capa "Sin conexión"; al volver la red, se quita sola. (Falló en el móvil el 22-12-2026: los test seguían. Corregido y probado en
+   navegador local con `navigator.onLine` siempre a `true`; pendiente de repetir en el móvil.)
 3. APK nuevo: abre la web publicada; con un cambio publicado después, lo muestra sin reinstalar. (Pendiente en móvil.)
 4. `apk_minimo` mayor que el instalado → aviso "Descargar" que no se cierra. (Pendiente en móvil.)
 

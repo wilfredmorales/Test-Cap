@@ -67,6 +67,10 @@ jobs:
           cp -r android-recursos/res/. android/app/src/main/res/
           rm -f android/app/src/main/res/mipmap-anydpi-v26/*.xml
           npx cap sync android
+          # Sin este permiso, el WebView cree que siempre hay red y no avisa de los cortes (spec 009).
+          MANIFIESTO=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n</manifest>#' "$MANIFIESTO"
+          grep -q 'android.permission.ACCESS_NETWORK_STATE' "$MANIFIESTO"
       - name: Compilar APK
         working-directory: android
         env:
