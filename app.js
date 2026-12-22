@@ -2454,7 +2454,7 @@ async function irANuevaClave() {
 /* --- actualizaciones y conexión (spec 009) --- */
 
 /** Versión de la app. Para obligar a todos a actualizar: súbela y pon el mismo número en "minima" de version.json. */
-const APP_VERSION = 20261222;
+const APP_VERSION = 20261223;
 let firmaApp = null;
 
 /** Huella de app.js publicado (cambia con cada publicación en GitHub Pages). */
@@ -2514,20 +2514,51 @@ function avisoVersion(tipo, v) {
   document.body.append(aviso);
 }
 
+/** Falso solo cuando se ha comprobado que no hay red. En el APK sin permiso de red, navigator.onLine dice siempre que sí. */
+let hayRed = true;
+let comprobandoRed = false;
+const RED_CADA = 15000, RED_ESPERA = 8000, RED_REINTENTO = 2000;
+
+/** Pide un archivo mínimo a la web. Cualquier respuesta, aunque sea de error, significa que hay red. */
+async function respondeLaWeb() {
+  const corte = new AbortController();
+  const reloj = setTimeout(() => corte.abort(), RED_ESPERA);
+  try { await fetch(`version.json?red=${Date.now()}`, { method: 'HEAD', cache: 'no-store', signal: corte.signal }); return true; }
+  catch { return false; } finally { clearTimeout(reloj); }
+}
+
+/** Comprueba la red de verdad (spec 009). Hacen falta dos fallos seguidos para bloquear, así un microcorte no molesta. */
+async function comprobarRed() {
+  if (comprobandoRed || !/^https?:$/.test(location.protocol)) return;
+  comprobandoRed = true;
+  try {
+    let ok = navigator.onLine && await respondeLaWeb();
+    if (!ok && navigator.onLine && hayRed) {
+      await new Promise(r => setTimeout(r, RED_REINTENTO));
+      ok = await respondeLaWeb();
+    }
+    const vuelve = ok && !hayRed;
+    hayRed = ok;
+    pintarConexion();
+    if (vuelve) { vaciarCola(); comprobarCuentaViva(); comprobarVersion(); }
+  } finally { comprobandoRed = false; }
+}
+
 /** La app funciona solo con internet: sin conexión, una capa lo dice y bloquea hasta que vuelva. */
 function pintarConexion() {
   const capa = document.getElementById('sin-conexion');
-  if (navigator.onLine) { if (capa) capa.remove(); return; }
+  if (navigator.onLine && hayRed) { if (capa) capa.remove(); return; }
   if (capa) return;
+  if (document.activeElement) document.activeElement.blur(); // que el teclado no siga actuando detrás
   document.body.append(h('div', { id: 'sin-conexion', class: 'aviso-version bloquea', role: 'alertdialog', 'aria-labelledby': 'sin-conexion-t' },
     h('div', { class: 'aviso-version-caja' },
       h('strong', { id: 'sin-conexion-t' }, 'Sin conexión a internet'),
       h('p', { class: 'small' }, 'Test CAP necesita internet. Esto se quita solo al volver la conexión.'),
-      h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Reintentar')))));
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: comprobarRed }, 'Reintentar')))));
 }
-window.addEventListener('offline', pintarConexion);
-window.addEventListener('online', () => { pintarConexion(); comprobarVersion(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') comprobarVersion(); });
+window.addEventListener('offline', () => { hayRed = false; pintarConexion(); });
+window.addEventListener('online', comprobarRed);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { comprobarRed(); comprobarVersion(); } });
 
 async function init() {
   // Sin modo sin conexión (spec 009): se dan de baja los service workers y cachés que quedaran.
@@ -2536,6 +2567,8 @@ async function init() {
     if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
   } catch { /* nada que limpiar */ }
   pintarConexion();
+  comprobarRed();
+  setInterval(() => { if (document.visibilityState === 'visible') comprobarRed(); }, RED_CADA);
   comprobarVersion();
   setInterval(comprobarVersion, 5 * 60 * 1000);
   if (!window.supabase) return errorFatal('No se pudo iniciar', 'Falta la librería de cuentas. Recarga la página.');
