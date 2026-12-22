@@ -40,7 +40,7 @@ jobs:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
-          shopt -s nullglob globstar
-          copias=("$RUNNER_TEMP"/copias/**/*.tar.gz.gpg)
+          # -type f: el artefacto se descarga en una carpeta que se llama igual que el archivo.
+          mapfile -t copias < <(find "$RUNNER_TEMP/copias" -type f -name '*.tar.gz.gpg')
           [ "${#copias[@]}" -eq 1 ] || { echo "::error::Se esperaba una copia y hay ${#copias[@]}"; exit 1; }
           python3 scripts/ensayo-restauracion.py "${copias[0]}"
