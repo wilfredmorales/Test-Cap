@@ -16,6 +16,9 @@ begin
     (b,   'usuario-b@test.local', '{"nombre":"B"}', 'authenticated', 'authenticated'),
     (adm, 'admin@test.local',     '{"nombre":"Adm"}', 'authenticated', 'authenticated');
   update public.perfiles set rol = 'admin', principal = true where id = adm;
+  -- Antes se separa a los admins de quien los invitó: al degradar a un admin, un disparador actualiza a sus
+  -- invitados, y si uno de ellos se degrada en la misma orden Postgres la corta (error 27000).
+  update public.perfiles set invitado_por = null where rol = 'admin' and invitado_por is not null;
   update public.perfiles set rol = 'usuario', principal = false where rol = 'admin' and id <> adm;
   insert into public.resultados (user_id, tipo, modo, preguntas, correctas, falladas, blanco, puntos, porcentaje, aprobado, id_cliente)
     values (b, 'viajeros', 'examen', 10, 5, 5, 0, 2.5, 25, false, gen_random_uuid()) returning id into rb;
