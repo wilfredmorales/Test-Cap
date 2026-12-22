@@ -1,6 +1,6 @@
 # Spec 005 · Captcha anti-bots (Cloudflare Turnstile)
 
-Estado: **implementada (26-11-2026)**. Activación en Supabase: pendiente.
+Estado: **implementada (26-11-2026)**. Activada en Supabase (confirmado por el titular el 22-12-2026).
 
 ## Objetivo
 

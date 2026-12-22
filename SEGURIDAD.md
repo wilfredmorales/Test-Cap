@@ -28,7 +28,7 @@ Estado de seguridad de la app. Lo lee y actualiza la skill `laboratorio-movil` e
 - [x] Claves antiguas `anon`/`service_role` desactivadas en Supabase (22-12-2026). La app, `admin-usuarios` y `mi-cuenta` usan las nuevas; las funciones `trading-*` no usaban ninguna. Los APK anteriores a la compilación 162 dejan de funcionar
 - [ ] Activar la protección contra contraseñas filtradas (plan Pro)
 - [ ] Auditar la web de Netlify por dentro si deja de tener login
-- [ ] Probar en el móvil (rama `seguridad/cerrar-sesion-admin`): cerrar sesión como admin con y sin conexión; al recargar debe pedir login
+- [x] Probado en el móvil (22-12-2026): cerrar sesión como admin revoca todas sus sesiones y vuelve a pedir login. Sin conexión ya no se puede pulsar: el aviso "Sin conexión" tapa toda la app
 
 ## Historial
 - Auditoría completa del 25-11-2026: `docs/seguridad/auditoria-2026-11-25.md`
