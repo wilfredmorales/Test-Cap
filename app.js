@@ -2454,13 +2454,31 @@ async function irANuevaClave() {
 /* --- actualizaciones y conexión (spec 009) --- */
 
 /** Versión de la app. Para obligar a todos a actualizar: súbela y pon el mismo número en "minima" de version.json. */
-const APP_VERSION = 20261223;
+const APP_VERSION = 20261224;
 let firmaApp = null;
+
+/** ETag sin la marca de compresión (W/), que puede cambiar entre una petición y otra del mismo archivo. */
+const huella = r => (r.headers.get('etag') || r.headers.get('last-modified') || '').replace(/^W\//, '') || null;
 
 /** Huella de app.js publicado (cambia con cada publicación en GitHub Pages). */
 async function firmaPublicada() {
   const r = await fetch('app.js', { method: 'HEAD', cache: 'no-store' });
-  return r.ok ? (r.headers.get('etag') || r.headers.get('last-modified')) : null;
+  return r.ok ? huella(r) : null;
+}
+
+/**
+ * Huella del app.js que está en marcha. GitHub Pages deja guardarlo 10 min, así que al abrir puede arrancar
+ * el anterior: se lee de la copia guardada, no de la web, o la versión nueva pasaría desapercibida.
+ */
+async function firmaEnMarcha() {
+  const r = await fetch('app.js', { cache: 'force-cache' });
+  return r.ok ? huella(r) : null;
+}
+
+/** Baja los archivos saltándose la copia guardada y recarga; con un simple reload() podría volver a arrancar la anterior. */
+async function actualizarApp() {
+  try { await Promise.all(['./', 'app.js', 'styles.css', 'index.html'].map(f => fetch(f, { cache: 'reload' }))); } catch { /* sin red: se recarga igual */ }
+  location.reload();
 }
 
 /** versionCode del APK instalado (null en la web o en un APK sin el plugin App). */
@@ -2474,6 +2492,7 @@ async function buildApk() {
 async function comprobarVersion() {
   if (!navigator.onLine || !/^https?:$/.test(location.protocol)) return;
   try {
+    if (firmaApp == null) firmaApp = await firmaEnMarcha();
     const [firma, v] = await Promise.all([
       firmaPublicada(),
       fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)),
@@ -2509,7 +2528,7 @@ function avisoVersion(tipo, v) {
       h('div', { class: 'row' },
         tipo === 'apk'
           ? h('a', { class: 'btn primary', href: urlApk, target: '_blank', rel: 'noopener' }, 'Descargar')
-          : h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Actualizar'),
+          : h('button', { class: 'btn primary', type: 'button', onclick: e => { e.currentTarget.disabled = true; actualizarApp(); } }, 'Actualizar'),
         bloquea ? null : h('button', { class: 'btn', type: 'button', onclick: () => aviso.remove() }, 'Más tarde'))));
   document.body.append(aviso);
 }

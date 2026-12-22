@@ -15,7 +15,8 @@ Ninguna tabla. Archivos: `version.json` (manual), `capacitor.config.json`, `sw.j
 
 ## 3. Cómo funciona
 - APK: `server.url` = la web de GitHub Pages, así el APK siempre carga la última versión publicada. Sin red: `sin-conexion.html`.
-- Versión nueva: se compara la huella (ETag/Last-Modified) de `app.js` publicado con la del arranque. Al abrir, al volver a la app y cada 5 min.
+- Versión nueva: se compara la huella (ETag/Last-Modified) de `app.js` publicado con la del que está en marcha (la copia guardada en el
+  dispositivo, que GitHub Pages deja usar 10 min). "Actualizar" baja los archivos saltándose esa copia. Al abrir, al volver a la app y cada 5 min.
 - Obligatoria web: `APP_VERSION` (app.js) < `minima` (version.json) → aviso que no se cierra.
 - APK mínimo: versionCode instalado (plugin `@capacitor/app`) < `apk_minimo` → aviso con "Descargar".
 - Red: no basta `navigator.onLine` (en el APK sin permiso de red dice siempre que sí). `comprobarRed()` pide `version.json`
