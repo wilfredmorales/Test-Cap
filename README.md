@@ -2,12 +2,12 @@
 
 App para practicar el examen del **CAP** (Certificado de Aptitud Profesional) con el banco oficial
 de preguntas del Ministerio de Transportes. Se instala en **Android, iPhone y ordenador** como
-aplicación web (PWA), sin tiendas, y funciona sin conexión.
+aplicación web (PWA), sin tiendas. Necesita conexión a internet.
 
 ## Cuentas y roles
 
 - Registro libre con correo y contraseña, confirmación por correo y recuperación de contraseña.
-- **Usuario**: hace tests; sus resultados se guardan en su historial (también sin conexión: se envían después).
+- **Usuario**: hace tests; sus resultados se guardan en su historial (si se corta la conexión al enviarlos, se envían al recuperarla).
 - **Administrador**: resumen de uso, gestión de usuarios (buscar, hacer/quitar admin, desactivar,
   enviar recuperación, eliminar, invitar), últimos resultados y publicación del banco.
 - Servidor: Supabase (proyecto `Test-CAP`). Esquema y reglas de acceso en `supabase/migrations/`,
@@ -39,7 +39,7 @@ También se puede cargar el ZIP directamente en la app con **📦 Importar ZIP o
 | Archivo | Para qué |
 |---|---|
 | `index.html`, `app.js`, `styles.css` | La app |
-| `sw.js`, `manifest.webmanifest`, `icons/` | Instalación y uso sin conexión |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Instalación. `sw.js` solo borra las cachés del antiguo modo sin conexión (spec 009) |
 | `data/banco-cap.json`, `data/version.json` | Banco generado (no editar a mano) |
 | `fuentes/*.zip` | ZIP oficial de `.txt` |
 | `scripts/parse_txt.py`, `scripts/build_banco.py` | Lector de los `.txt` y generador del banco |

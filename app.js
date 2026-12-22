@@ -364,7 +364,7 @@ async function sincronizarBanco({ silencioso = true } = {}) {
       if (!silencioso) mensaje = 'No se pudo comprobar si hay preguntas nuevas: ' + traducirError(e);
     }
   } else if (!silencioso) mensaje = 'Sin conexión. Inténtalo cuando tengas internet.';
-  if (!local) throw new Error('Necesitas conexión a internet la primera vez para descargar las preguntas.');
+  if (!local) throw new Error('Necesitas conexión a internet para descargar las preguntas.');
   const cambia = !banco || banco.version !== local.version;
   usarBanco(local);
   ultimaSincronizacion = Date.now();
