@@ -14,7 +14,7 @@ Estado de seguridad de la app. Lo lee y actualiza la skill `laboratorio-movil` e
 
 | Gravedad | Hallazgo | Estado |
 |---|---|---|
-| OK | El APK solo contiene la clave anon de Supabase; no hay `service_role` ni otros secretos | Correcto |
+| OK | El APK solo contiene la clave pública de Supabase; no hay `service_role` ni otros secretos | Correcto |
 | OK | CSP estricta en `index.html` y captcha Turnstile | Correcto |
 | OK | Con la clave anon y sin sesión, las tablas `perfiles`, `compras`, `resultados`, `banco_completo` y `banco_versiones` devuelven acceso denegado (42501) | Correcto |
 | OK | Las RPC devuelven acceso denegado a anon | Correcto |
@@ -25,6 +25,7 @@ Estado de seguridad de la app. Lo lee y actualiza la skill `laboratorio-movil` e
 | Baja | La protección contra contraseñas filtradas de Supabase Auth está apagada | Activarla al pasar al plan Pro |
 
 ## Pendiente
+- [ ] Claves antiguas `anon`/`service_role`: desplegar `admin-usuarios` y `mi-cuenta`, comprobar el panel y desactivarlas en Supabase. Antes, revisar las funciones `trading-*` del mismo proyecto, que también podrían usarlas
 - [ ] Activar la protección contra contraseñas filtradas (plan Pro)
 - [ ] Auditar la web de Netlify por dentro si deja de tener login
 - [ ] Probar en el móvil (rama `seguridad/cerrar-sesion-admin`): cerrar sesión como admin con y sin conexión; al recargar debe pedir login

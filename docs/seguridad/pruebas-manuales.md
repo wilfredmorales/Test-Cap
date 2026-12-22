@@ -4,7 +4,7 @@ Hazlas con cuentas de prueba, nunca con datos reales. Variables:
 
 ```bash
 URL=https://bzalfptgfqsoalqgsklr.supabase.co
-ANON=<clave anon del proyecto>          # pública, está en app.js
+ANON=<clave publishable del proyecto>   # pública, está en app.js (SUPABASE_ANON)
 # Token de un usuario normal de prueba (iniciar sesión por la API):
 TOKEN_A=$(curl -s "$URL/auth/v1/token?grant_type=password" -H "apikey: $ANON" \
   -H 'Content-Type: application/json' -d '{"email":"usuario-a@test.local","password":"<clave>"}' | jq -r .access_token)

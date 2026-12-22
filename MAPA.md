@@ -241,17 +241,19 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
 - **index.html** (46 líneas)
 - **privacidad.html** (153 líneas)
 - **sin-conexion.html** (23 líneas)
-- **supabase/functions/admin-usuarios/index.ts** (182 líneas)
+- **supabase/functions/admin-usuarios/index.ts** (191 líneas)
     - `respuesta()` — función · ← usada por `errorInterno()`, `soloPrincipal()`, inicio (supabase/functions/admin-usuarios/index.ts)
     - `errorInterno()` — función · ← usada por inicio (supabase/functions/admin-usuarios/index.ts)
+    - `clave()` — función · ← usada por inicio (supabase/functions/admin-usuarios/index.ts)
     - `soloPrincipal()` — función · ← usada por inicio (supabase/functions/admin-usuarios/index.ts)
     - `gestiono()` — función · 🗄️ tabla `perfiles` · ← usada por inicio (supabase/functions/admin-usuarios/index.ts)
     - `invitadosEnPrueba()` — función · 🗄️ tabla `compras`, tabla `perfiles` · ← usada por inicio (supabase/functions/admin-usuarios/index.ts)
     - `marcarAlta()` — función · 🗄️ tabla `perfiles` · ← usada por inicio (supabase/functions/admin-usuarios/index.ts)
     - 🗄️ fuera de funciones: tabla `perfiles`
-- **supabase/functions/mi-cuenta/index.ts** (69 líneas)
+- **supabase/functions/mi-cuenta/index.ts** (78 líneas)
     - `respuesta()` — función · ← usada por `errorInterno()`, inicio (supabase/functions/mi-cuenta/index.ts)
     - `errorInterno()` — función · ← usada por inicio (supabase/functions/mi-cuenta/index.ts)
+    - `clave()` — función · ← usada por inicio (supabase/functions/mi-cuenta/index.ts)
     - 🗄️ fuera de funciones: tabla `perfiles`
 - **supabase/functions/publicar-banco/index.ts** (9 líneas)
 - **supabase/migrations/20261124170000_001_usuarios.sql** (150 líneas)
@@ -520,7 +522,7 @@ flowchart LR
   subgraph supabase_functions_admin_usuarios_index_ts["supabase/functions/admin-usuarios/index.ts"]
     supabase_functions_admin_usuarios_index_ts_respuesta_14["respuesta()"]
     supabase_functions_admin_usuarios_index_ts_errorInterno_19["errorInterno()"]
-    supabase_functions_admin_usuarios_index_ts_soloPrincipal_51["soloPrincipal()"]
+    supabase_functions_admin_usuarios_index_ts_soloPrincipal_60["soloPrincipal()"]
   end
   subgraph supabase_functions_mi_cuenta_index_ts["supabase/functions/mi-cuenta/index.ts"]
     supabase_functions_mi_cuenta_index_ts_respuesta_10["respuesta()"]
