@@ -37,9 +37,10 @@ Sin cambios. CSP sin cambios (todo es del mismo origen).
 
 ## 6. Criterios de aceptación
 1. Publicar un cambio → quien tiene la app abierta ve el aviso en ≤ 5 min o al volver a ella. (Probado en navegador local.)
-2. Modo avión → capa "Sin conexión"; al volver la red, se quita sola. (Falló en el móvil el 22-12-2026: los test seguían. Corregido y probado en
-   navegador local con `navigator.onLine` siempre a `true`; pendiente de repetir en el móvil.)
-3. APK nuevo: abre la web publicada; con un cambio publicado después, lo muestra sin reinstalar. (Pendiente en móvil.)
+2. Modo avión → capa "Sin conexión"; al volver la red, se quita sola. (Falló en el móvil el 22-12-2026: los test seguían. Corregido y
+   **superado en el móvil** ese mismo día: sale durante un test, sale al abrir en modo avión y se quita solo.)
+3. APK nuevo: abre la web publicada; con un cambio publicado después, lo muestra sin reinstalar. (Visto en el móvil el 22-12-2026 con el
+   PR 39; el titular no ha confirmado si reinstaló el APK entre medias.)
 4. `apk_minimo` mayor que el instalado → aviso "Descargar" que no se cierra. (Pendiente en móvil.)
 
 ## 7. Fuera de alcance
