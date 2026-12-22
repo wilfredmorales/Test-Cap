@@ -10,15 +10,16 @@ Un archivo `copia-AAAAMMDD-HHMM.tar.gz.gpg`, **cifrado con AES-256**, con:
 | Archivo | Contenido |
 |---|---|
 | `estructura.sql` | Tablas, funciones y políticas de `public` y `privado` (referencia) |
-| `datos.sql` | Perfiles, resultados e historial del banco |
+| `datos.sql` | Todas las tablas de `public`: perfiles, resultados, compras (accesos), banco de preguntas (completo y muestra) y su historial |
 | `cuentas.sql` | Cuentas de acceso: correos, contraseñas **cifradas** y verificación en dos pasos |
-| `LEEME.txt` | Fecha y tamaño |
+| `LEEME.txt` | Fecha, commit del repositorio y tamaño |
 
 Se guarda 90 días en **Actions → Copia de seguridad → (ejecución) → Artifacts**.
 El repositorio es público: cualquiera con cuenta de GitHub puede descargar el archivo, pero
 **sin la frase no se puede abrir**. Por eso la frase es lo que hay que proteger.
 
-El banco de preguntas no hace falta copiarlo: está en el repositorio (`data/` y `fuentes/`).
+El banco de preguntas **solo está en la base de datos y en esta copia**: desde la migración 009 ya no
+está en el repositorio (`data/` y `fuentes/` se borraron).
 
 ## Puesta en marcha (una vez)
 
@@ -40,27 +41,116 @@ Si alguna semana falla, GitHub te manda un correo.
 
 ## Restaurar (si se pierde la base)
 
-Necesitas un ordenador (o Termux) con `gpg` y `psql` 17.
+Restaura siempre en un **proyecto de Supabase nuevo y vacío**, no encima del actual: las migraciones
+fallan si las tablas ya existen, y así no se pisa nada que aún se pueda salvar.
 
-1. Descarga el artefacto, descomprime el `.zip` que da GitHub y descifra:
-   ```sh
-   gpg -d copia-AAAAMMDD-HHMM.tar.gz.gpg | tar -xzf -
-   ```
-2. En el proyecto de Supabase (el mismo o uno nuevo), aplica en orden las migraciones
-   `supabase/migrations/001…` a `007…` (sin los `_down`). Eso recrea tablas, funciones,
-   políticas y los disparadores sobre las cuentas.
-3. Carga los datos **con los disparadores apagados** (si no, cada cuenta crearía un perfil
-   duplicado y fallaría la carga):
-   ```sh
-   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
-     -c "SET session_replication_role = replica;" -f cuentas.sql -f datos.sql
-   ```
-4. Si es un proyecto nuevo: cambia `SUPABASE_URL` y la clave pública en `app.js` e `index.html`,
-   vuelve a desplegar las funciones de `supabase/functions/` y sus secretos, y repite los ajustes
-   de Auth (SMTP de Gmail, plantillas, direcciones de redirección).
+Necesitas un ordenador (o Termux) con `git`, `gpg` y `psql` 17, y el proyecto nuevo en Postgres 17.
+Todos los pasos se hacen en la **misma terminal** (bash), dentro de la carpeta del repositorio.
 
-**Prueba la restauración al menos una vez** en un proyecto de prueba: una copia que nunca se ha
-restaurado no está demostrado que sirva.
+### 1. Descifrar la copia
+
+Descarga el artefacto y descomprime el `.zip` que da GitHub. Cambia el nombre por el de tu copia; pide la frase:
+
+```sh
+mkdir -m 700 ../copia
+gpg -d ../copia-AAAAMMDD-HHMM.tar.gz.gpg | tar -xzf - -C ../copia
+cat ../copia/LEEME.txt
+```
+
+### 2. Conectar con el proyecto NUEVO
+
+La cadena se saca igual que en la puesta en marcha (Connect → Session pooler), pero **del proyecto nuevo**.
+Comprueba que no contiene `bzalfptgfqsoalqgsklr`, que es el de producción.
+
+```sh
+export DESTINO_URL='postgresql://postgres.PROYECTO_NUEVO:CONTRASEÑA@...:5432/postgres'
+psql "$DESTINO_URL" -c "select count(*) as cuentas, to_regclass('public.perfiles') as perfiles from auth.users"
+```
+
+Debe salir `0` cuentas y `perfiles` vacío. Si no, **para**: no es un proyecto vacío.
+
+### 3. Crear tablas, funciones y políticas
+
+Aplica **todas** las migraciones en orden, sin las `_down` (hoy, de la 001 a la 011). Se para en la primera que falle:
+
+```sh
+for f in $(ls supabase/migrations/*.sql | grep -v '_down\.sql$'); do
+  echo "$f"
+  psql "$DESTINO_URL" -q -v ON_ERROR_STOP=1 --single-transaction -f "$f" || break
+done
+```
+
+Después, da permiso a las funciones de servidor. Los proyectos nuevos de Supabase pueden no darlo solos, y
+sin él el panel de administración y "Eliminar mi cuenta" fallan:
+
+```sh
+psql "$DESTINO_URL" -v ON_ERROR_STOP=1 \
+  -c "grant select, insert, update, delete on all tables in schema public to service_role;" \
+  -c "grant usage, select on all sequences in schema public to service_role;"
+```
+
+### 4. Cargar los datos
+
+```sh
+psql "$DESTINO_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -c "SET session_replication_role = replica;" \
+  -c "DELETE FROM public.banco_versiones;" \
+  -f ../copia/cuentas.sql -f ../copia/datos.sql
+```
+
+- `replica` apaga los disparadores: si no, cada cuenta crearía un perfil duplicado y fallaría la carga.
+- El `DELETE` quita la fila inicial que mete la migración 004, que también viene en la copia y chocaría.
+- Va todo en una transacción: si algo falla, no se guarda nada y se puede repetir.
+
+### 5. Comprobar
+
+```sh
+psql "$DESTINO_URL" -c "
+select (select count(*) from auth.users)                      as cuentas,
+       (select count(*) from public.perfiles)                 as perfiles,
+       (select count(*) from public.perfiles where principal) as principales,
+       (select count(*) from public.resultados)               as resultados,
+       (select count(*) from public.compras)                  as compras,
+       (select version from public.banco_completo where activo) as banco_activo"
+```
+
+`cuentas` y `perfiles` deben coincidir, `principales` debe ser al menos 1 y `banco_activo` no puede estar vacío.
+Pasa también las pruebas de seguridad. Acaban **siempre en `ERROR`** a propósito, para no dejar datos; lo que
+importa es que diga `0 FALLA`:
+
+```sh
+psql "$DESTINO_URL" -f supabase/tests/seguridad_rls.sql
+```
+
+### 6. Conectar la app al proyecto nuevo
+
+> **Aviso:** según el [calendario de Supabase](https://github.com/orgs/supabase/discussions/29260), los proyectos
+> nuevos ya no traen las claves `anon` y `service_role`. `admin-usuarios` y `mi-cuenta` todavía las usan
+> (`SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), así que en un proyecto nuevo hay que adaptarlas antes a
+> `SUPABASE_PUBLISHABLE_KEYS` y `SUPABASE_SECRET_KEYS`
+> ([cómo](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys)).
+
+1. Cambia la dirección y la clave pública (`sb_publishable_…`): `SUPABASE_URL` y `SUPABASE_ANON` en `app.js`, la dirección en la
+   línea `Content-Security-Policy` de `index.html` y la de `.github/workflows/mantener-activo.yml`.
+2. Despliega `admin-usuarios` y `mi-cuenta` de `supabase/functions/`. No necesitan secretos propios: las
+   variables `SUPABASE_…` las pone Supabase (ver el aviso). `publicar-banco` está retirada y no hace falta.
+3. Repite los ajustes de Auth: SMTP de Gmail, plantillas (`docs/correos/plantillas.md`), direcciones de
+   redirección, verificación en dos pasos (TOTP) y, **lo último**, el captcha (`docs/specs/005-captcha.md`).
+4. Cambia el secreto `SUPABASE_DB_URL` de GitHub por la cadena nueva; si no, la copia semanal seguirá
+   apuntando al proyecto perdido.
+5. Publica la web y compila el APK: los APK ya instalados siguen apuntando al proyecto antiguo.
+6. Entra con tu cuenta de administrador (contraseña de siempre y código de dos pasos).
+
+Al terminar, borra la copia descifrada, que lleva los correos y contraseñas cifradas: `rm -r ../copia`.
+
+### Ensayos
+
+| Fecha | Dónde | Resultado |
+|---|---|---|
+| 22-12-2026 | Base local desechable (imagen oficial de Supabase, Postgres 17.6) con datos inventados | Pasos 1 a 5 correctos: 9 tablas idénticas al original, pruebas de seguridad 73 PASA y 0 FALLA, inicio de sesión con la contraseña de antes y con código de dos pasos |
+
+**Falta por probar**: una copia real de GitHub, un proyecto de Supabase de verdad y el paso 6. Repite el ensayo
+cuando cambie una migración o el workflow de la copia.
 
 ## Límites
 
