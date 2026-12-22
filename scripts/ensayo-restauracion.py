@@ -185,9 +185,11 @@ def ensayar(archivo, frase, tmp):
     paso("5. Una cuenta nueva se registra, entra y recibe perfil", bool(alta and entra and entra.get("access_token"))
          and valor("select count(*) from public.perfiles where email = 'ensayo@ensayo.invalid'") == "1")
 
-    r = psql("-f", "-", entrada=open(f"{RAIZ}/supabase/tests/seguridad_rls.sql", "rb").read())
+    r = psql("-v", "VERBOSITY=verbose", "-f", "-", entrada=open(f"{RAIZ}/supabase/tests/seguridad_rls.sql", "rb").read())
     m = re.search(r"RESUMEN: (\d+) PASA, (\d+) FALLA", r.stderr.decode())
-    paso("5. Pruebas de seguridad" + (f" ({m.group(1)} PASA, {m.group(2)} FALLA)" if m else ""), bool(m) and m.group(2) == "0")
+    paso("5. Pruebas de seguridad" + (f" ({m.group(1)} PASA, {m.group(2)} FALLA)" if m else ""), bool(m) and m.group(2) == "0",
+         "fallan " + ", ".join(re.findall(r"\[FALLA (S\w+)", r.stderr.decode())) if m else
+         codigos(r) + ", líneas del bloque " + ", ".join(re.findall(r"(?:inline_code_block|function \S+) line \d+", r.stderr.decode())))
 
 
 def main():
