@@ -14,7 +14,14 @@ Un archivo `copia-AAAAMMDD-HHMM.tar.gz.gpg`, **cifrado con AES-256**, con:
 | `cuentas.sql` | Cuentas de acceso: correos, contraseñas **cifradas** y verificación en dos pasos |
 | `LEEME.txt` | Fecha, commit del repositorio y tamaño |
 
-**No guarda** el esquema `trading` (datos del bot de trading), que está en el mismo proyecto de Supabase.
+Desde el 23-12-2026 guarda también el bot de trading, que vive en el mismo proyecto de Supabase:
+
+| Archivo | Contenido |
+|---|---|
+| `trading.sql` | Esquema `trading` entero: tablas, funciones, permisos y datos |
+| `trading_tareas.sql` | Sus tareas programadas (referencia: llevan la dirección del proyecto antiguo) |
+
+**No guarda** las claves del bot (Vault y secretos de las funciones): se crean de nuevo al restaurar.
 
 Se guarda 90 días en **Actions → Copia de seguridad → (ejecución) → Artifacts**.
 El repositorio es público: cualquiera con cuenta de GitHub puede descargar el archivo, pero
@@ -104,6 +111,23 @@ psql "$DESTINO_URL" -v ON_ERROR_STOP=1 --single-transaction \
 - El `DELETE` quita la fila inicial que mete la migración 004, que también viene en la copia y chocaría.
 - Va todo en una transacción: si algo falla, no se guarda nada y se puede repetir.
 
+#### Bot de trading (si la copia trae `trading.sql`)
+
+```sh
+psql "$DESTINO_URL" -v ON_ERROR_STOP=1 --single-transaction -f ../copia/trading.sql
+psql "$DESTINO_URL" -v ON_ERROR_STOP=1 -c "select trading.apagar('restauracion')" \
+  -c "select trading._vault_guardar('trading_cron_secret', encode(extensions.gen_random_bytes(32), 'hex'))"
+```
+
+Así queda **apagado** y con una clave nueva para sus tareas. Para volver a usarlo, y en este orden:
+
+1. Despliega las funciones `trading-*` desde el repositorio del bot y pon sus secretos (Telegram, cTrader y calendario).
+2. Activa las extensiones `pg_cron` y `pg_net`. En `trading_tareas.sql`, cambia `bzalfptgfqsoalqgsklr` por el proyecto
+   nuevo y ejecútalo. Si no lo cambias, las tareas llamarán al proyecto antiguo.
+3. Abre en el navegador la dirección de `trading-telegram` del proyecto nuevo, para que Telegram le envíe los mensajes.
+4. En Telegram: `/conectar` (cuenta demo), `/clave_tv nueva` y cambia la clave y la dirección en las alertas de TradingView.
+5. Revisa las posiciones abiertas en cTrader antes de encenderlo con `/start`.
+
 ### 5. Comprobar
 
 ```sh
@@ -146,14 +170,16 @@ Al terminar, borra la copia descifrada, que lleva los correos y contraseñas cif
 ### Ensayos
 
 **Ensayo automático**: **Actions → Ensayo de restauración → Run workflow**. Abre la última copia, repite los pasos
-1 a 5 en una base desechable dentro de GitHub y compara cada tabla con la copia. No toca Supabase y su registro solo
+1 a 5 en una base desechable dentro de GitHub, bot de trading incluido, y compara cada tabla con la copia. No toca Supabase y su registro solo
 dice PASA o FALLA. Lo hace `scripts/ensayo-restauracion.py`: si cambias un paso de esta guía, cámbialo también ahí.
 
 | Fecha | Dónde | Resultado |
 |---|---|---|
 | 22-12-2026 | Base local desechable (imagen oficial de Supabase, Postgres 17.6) con datos inventados | Pasos 1 a 5 correctos: 9 tablas idénticas al original, pruebas de seguridad 73 PASA y 0 FALLA, inicio de sesión con la contraseña de antes y con código de dos pasos |
+| 22-12-2026 | Ensayo automático en GitHub con la copia real del 20-12-2026 (sin el bot de trading) | Pasos 1 a 5 correctos: todas las tablas idénticas, 73 PASA y 0 FALLA |
+| 22-12-2026 | Ensayo automático en GitHub con una copia real de ese día, con el bot de trading | Igual de bien: también las 18 tablas del bot, sus funciones y sus permisos |
 
-**Falta por probar**: una copia real de GitHub, un proyecto de Supabase de verdad y el paso 6. Repite el ensayo
+**Falta por probar**: un proyecto de Supabase de verdad, el paso 6 y volver a poner en marcha el bot. Repite el ensayo
 cuando cambie una migración o el workflow de la copia.
 
 ## Límites

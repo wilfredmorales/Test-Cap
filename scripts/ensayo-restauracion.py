@@ -96,13 +96,19 @@ def leer_copia(texto):
     return bloques, re.findall(r"setval\('([^']+)', (\d+), (true|false)\)", texto)
 
 
+def estructura(texto):
+    """El volcado sin datos, comentarios ni la clave aleatoria que pg_dump pone en cada archivo."""
+    texto = re.sub(r"^COPY .*?^\\\.$", "", texto, flags=re.S | re.M)
+    return [l for l in texto.splitlines() if l.strip() and not l.startswith(("--", "\\restrict", "\\unrestrict"))]
+
+
 def ensayar(archivo, frase, tmp):
     r = orden("gpg", "--batch", "--quiet", "--pinentry-mode", "loopback", "--passphrase-fd", "0", "-o", f"{tmp}/copia.tar.gz",
               "-d", os.path.abspath(archivo), input=frase.encode())
     exigir("1. La frase abre la copia", r.returncode == 0)
     r = orden("tar", "-xzf", f"{tmp}/copia.tar.gz", "-C", tmp)
-    leido = {f: open(f"{tmp}/{f}.sql", encoding="utf-8").read() for f in ("cuentas", "datos") if os.path.exists(f"{tmp}/{f}.sql")}
-    exigir("1. La copia trae cuentas y datos", r.returncode == 0 and len(leido) == 2)
+    leido = {f: open(f"{tmp}/{f}.sql", encoding="utf-8").read() for f in ("cuentas", "datos", "trading") if os.path.exists(f"{tmp}/{f}.sql")}
+    exigir("1. La copia trae cuentas y datos", r.returncode == 0 and {"cuentas", "datos"} <= set(leido))
     fecha = re.search(r"^Fecha: ([\dTZ:-]+)$", open(f"{tmp}/LEEME.txt").read(), re.M)
     print("       Fecha de la copia:", fecha.group(1) if fecha else "desconocida")
 
@@ -140,8 +146,17 @@ def ensayar(archivo, frase, tmp):
              "-c", "DELETE FROM public.banco_versiones;", "-f", "-", entrada=(leido["cuentas"] + "\n" + leido["datos"]).encode())
     exigir("4. Carga de cuentas y datos", r.returncode == 0, codigos(r))
 
+    if "trading" in leido:
+        r = psql("-v", "VERBOSITY=sqlstate", "--single-transaction", "-f", "-", entrada=leido["trading"].encode())
+        exigir("4. Carga del bot de trading", r.returncode == 0, codigos(r))
+        r = orden("docker", "exec", BASE, "pg_dump", "-h", "/var/run/postgresql", "-U", "postgres", "--schema=trading", "--no-owner", "postgres")
+        paso("5. Estructura del bot (tablas, funciones, permisos) idéntica a la copia",
+             r.returncode == 0 and estructura(r.stdout.decode()) == estructura(leido["trading"]))
+    else:
+        print("       Esta copia es anterior al 23-12-2026 y no lleva el bot de trading")
+
     tablas = set()
-    for f in ("cuentas", "datos"):
+    for f in leido:
         bloques, contadores = leer_copia(leido[f])
         for tabla, columnas, filas in bloques:
             tablas.add(tabla)
@@ -149,11 +164,17 @@ def ensayar(archivo, frase, tmp):
             paso(f"5. {tabla} idéntica a la copia", r.returncode == 0 and sorted(r.stdout.decode().splitlines()) == sorted(filas))
         for nombre, n, usado in contadores:
             paso(f"5. Contador {nombre}", valor(f"select last_value || ':' || is_called from {nombre}") == f"{n}:{usado}")
-    actuales = set((valor("select string_agg('public.' || tablename, ',') from pg_tables where schemaname = 'public'") or "").split(","))
+    actuales = set((valor("select string_agg(schemaname || '.' || tablename, ',') from pg_tables where schemaname in ('public', 'trading')") or "").split(","))
     paso("5. Están todas las tablas", actuales | {"auth.users", "auth.identities", "auth.mfa_factors"} == tablas)
     paso("5. Cada cuenta tiene su perfil", valor("select count(*) from auth.users u full join public.perfiles p on p.id = u.id where u.id is null or p.id is null") == "0")
     paso("5. Hay un administrador principal", valor("select count(*) > 0 from public.perfiles where principal") == "t")
     paso("5. Hay un banco de preguntas activo", valor("select count(*) from public.banco_completo where activo") == "1")
+
+    if "trading" in leido:
+        r = psql("-v", "VERBOSITY=sqlstate", "-c", "select trading.apagar('restauracion')",
+                 "-c", "select trading._vault_guardar('trading_cron_secret', encode(extensions.gen_random_bytes(32), 'hex'))")
+        paso("5. El bot queda apagado y con clave nueva para sus tareas", r.returncode == 0
+             and valor("select not trading_activo and length(trading.secreto_cron()) = 64 from trading.config_riesgo where id = 1") == "t", codigos(r))
 
     lista = api("/admin/users?per_page=1000", token=token_servidor())
     paso("5. El servicio de cuentas lee las cuentas restauradas",
@@ -164,9 +185,11 @@ def ensayar(archivo, frase, tmp):
     paso("5. Una cuenta nueva se registra, entra y recibe perfil", bool(alta and entra and entra.get("access_token"))
          and valor("select count(*) from public.perfiles where email = 'ensayo@ensayo.invalid'") == "1")
 
-    r = psql("-f", "-", entrada=open(f"{RAIZ}/supabase/tests/seguridad_rls.sql", "rb").read())
+    r = psql("-v", "VERBOSITY=verbose", "-f", "-", entrada=open(f"{RAIZ}/supabase/tests/seguridad_rls.sql", "rb").read())
     m = re.search(r"RESUMEN: (\d+) PASA, (\d+) FALLA", r.stderr.decode())
-    paso("5. Pruebas de seguridad" + (f" ({m.group(1)} PASA, {m.group(2)} FALLA)" if m else ""), bool(m) and m.group(2) == "0")
+    paso("5. Pruebas de seguridad" + (f" ({m.group(1)} PASA, {m.group(2)} FALLA)" if m else ""), bool(m) and m.group(2) == "0",
+         "fallan " + ", ".join(re.findall(r"\[FALLA (S\w+)", r.stderr.decode())) if m else
+         codigos(r) + ", líneas del bloque " + ", ".join(re.findall(r"(?:inline_code_block|function \S+) line \d+", r.stderr.decode())))
 
 
 def main():

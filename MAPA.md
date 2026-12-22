@@ -355,7 +355,7 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
     - SQL policy `compras_ver`
     - SQL policy `compras_dar`
     - SQL policy `compras_quitar`
-- **supabase/tests/seguridad_rls.sql** (244 líneas)
+- **supabase/tests/seguridad_rls.sql** (247 líneas)
     - SQL table `public._prueba_permisos_por_defecto`
 - **sw.js** (8 líneas)
 

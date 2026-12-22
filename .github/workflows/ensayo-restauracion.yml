@@ -31,7 +31,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          id=$(gh run list --workflow copia-seguridad.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          # Desde main usa la copia semanal; desde otra rama, la que se haya hecho en esa rama.
+          id=$(gh run list --workflow copia-seguridad.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           [ -n "$id" ] || { echo "::error::No hay ninguna copia correcta"; exit 1; }
           gh run download "$id" --dir "$RUNNER_TEMP/copias"
 
@@ -40,7 +41,7 @@ jobs:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
-          shopt -s nullglob globstar
-          copias=("$RUNNER_TEMP"/copias/**/*.tar.gz.gpg)
+          # -type f: el artefacto se descarga en una carpeta que se llama igual que el archivo.
+          mapfile -t copias < <(find "$RUNNER_TEMP/copias" -type f -name '*.tar.gz.gpg')
           [ "${#copias[@]}" -eq 1 ] || { echo "::error::Se esperaba una copia y hay ${#copias[@]}"; exit 1; }
           python3 scripts/ensayo-restauracion.py "${copias[0]}"
