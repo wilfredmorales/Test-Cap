@@ -25,7 +25,7 @@ Estado de seguridad de la app. Lo lee y actualiza la skill `laboratorio-movil` e
 | Baja | La protección contra contraseñas filtradas de Supabase Auth está apagada | Activarla al pasar al plan Pro |
 
 ## Pendiente
-- [ ] Claves antiguas `anon`/`service_role`: desplegar `admin-usuarios` y `mi-cuenta`, comprobar el panel y desactivarlas en Supabase. Antes, revisar las funciones `trading-*` del mismo proyecto, que también podrían usarlas
+- [x] Claves antiguas `anon`/`service_role` desactivadas en Supabase (22-12-2026). La app, `admin-usuarios` y `mi-cuenta` usan las nuevas; las funciones `trading-*` no usaban ninguna. Los APK anteriores a la compilación 162 dejan de funcionar
 - [ ] Activar la protección contra contraseñas filtradas (plan Pro)
 - [ ] Auditar la web de Netlify por dentro si deja de tener login
 - [ ] Probar en el móvil (rama `seguridad/cerrar-sesion-admin`): cerrar sesión como admin con y sin conexión; al recargar debe pedir login
