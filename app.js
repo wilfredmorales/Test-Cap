@@ -9,8 +9,8 @@
 /* ---------- configuración ---------- */
 
 const SUPABASE_URL = 'https://bzalfptgfqsoalqgsklr.supabase.co';
-// Clave pública (anon): pensada para ir en la app. Los permisos los imponen las reglas RLS.
-const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ6YWxmcHRnZnFzb2FscWdza2xyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1Mzg4OTQsImV4cCI6MjExMTExNDg5NH0.DAsi5OEkCV8TnfHE8nAJSlxHgkhQjCJUAOqJPKHWMWo';
+// Clave pública (publishable, sustituye a la antigua anon): pensada para ir en la app. Los permisos los imponen las reglas RLS.
+const SUPABASE_ANON = 'sb_publishable_7Ltz5M6Ia6jPPxGPSdeDQA_oFSC7PD9';
 // Dirección pública de la app (los enlaces de los correos vuelven aquí).
 const URL_APP = 'https://wilfredmorales.github.io/Test-Cap/';
 // Fuente pública de las preguntas (se enlaza en el aviso de app no oficial).
@@ -2454,7 +2454,7 @@ async function irANuevaClave() {
 /* --- actualizaciones y conexión (spec 009) --- */
 
 /** Versión de la app. Para obligar a todos a actualizar: súbela y pon el mismo número en "minima" de version.json. */
-const APP_VERSION = 20261220;
+const APP_VERSION = 20261222;
 let firmaApp = null;
 
 /** Huella de app.js publicado (cambia con cada publicación en GitHub Pages). */

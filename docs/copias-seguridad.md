@@ -124,21 +124,19 @@ psql "$DESTINO_URL" -f supabase/tests/seguridad_rls.sql
 
 ### 6. Conectar la app al proyecto nuevo
 
-> **Aviso:** según el [calendario de Supabase](https://github.com/orgs/supabase/discussions/29260), los proyectos
-> nuevos ya no traen las claves `anon` y `service_role`. `admin-usuarios` y `mi-cuenta` todavía las usan
-> (`SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), así que en un proyecto nuevo hay que adaptarlas antes a
-> `SUPABASE_PUBLISHABLE_KEYS` y `SUPABASE_SECRET_KEYS`
-> ([cómo](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys)).
+> Los proyectos nuevos ya no traen las claves antiguas `anon` y `service_role`. La app y las funciones usan las
+> nuevas; comprueba en Settings → API Keys que existen una *publishable* y una *secret* llamadas `default`.
 
 1. Cambia la dirección y la clave pública (`sb_publishable_…`): `SUPABASE_URL` y `SUPABASE_ANON` en `app.js`, la dirección en la
    línea `Content-Security-Policy` de `index.html` y la de `.github/workflows/mantener-activo.yml`.
 2. Despliega `admin-usuarios` y `mi-cuenta` de `supabase/functions/`. No necesitan secretos propios: las
-   variables `SUPABASE_…` las pone Supabase (ver el aviso). `publicar-banco` está retirada y no hace falta.
+   variables `SUPABASE_…` las pone Supabase. `publicar-banco` está retirada y no hace falta.
 3. Repite los ajustes de Auth: SMTP de Gmail, plantillas (`docs/correos/plantillas.md`), direcciones de
    redirección, verificación en dos pasos (TOTP) y, **lo último**, el captcha (`docs/specs/005-captcha.md`).
 4. Cambia el secreto `SUPABASE_DB_URL` de GitHub por la cadena nueva; si no, la copia semanal seguirá
    apuntando al proyecto perdido.
-5. Publica la web y compila el APK: los APK ya instalados siguen apuntando al proyecto antiguo.
+5. Publica la web. Los APK instalados cargan la web publicada, así que no hay que reinstalarlos (salvo los
+   anteriores al 162, que llevan los archivos dentro).
 6. Entra con tu cuenta de administrador (contraseña de siempre y código de dos pasos).
 
 Al terminar, borra la copia descifrada, que lleva los correos y contraseñas cifradas: `rm -r ../copia`.

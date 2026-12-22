@@ -16,12 +16,21 @@ function errorInterno(e: unknown) {
   return respuesta(500, { error: `Error interno (ref. ${ref}). Inténtalo de nuevo.` });
 }
 
+/** Clave del proyecto que pone Supabase: la nueva (JSON por nombre) o, si aún no existe, la antigua. */
+function clave(nuevas: string, antigua: string): string {
+  try {
+    const k = JSON.parse(Deno.env.get(nuevas) ?? "{}").default;
+    if (typeof k === "string" && k) return k;
+  } catch { /* variable mal formada: se usa la antigua */ }
+  return Deno.env.get(antigua)!;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return respuesta(405, { error: "Método no permitido" });
 
   const url = Deno.env.get("SUPABASE_URL")!;
-  const servicio = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  const servicio = createClient(url, clave("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -39,7 +48,7 @@ Deno.serve(async (req) => {
     if (!password) return respuesta(400, { error: "Escribe tu contraseña" });
 
     // Comprobar la contraseña con un cliente público aparte (no toca la sesión del usuario).
-    const publico = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    const publico = createClient(url, clave("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY"), {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     // Con el captcha activado en Supabase, este inicio de sesión también lo exige: se reenvía el token del usuario.
