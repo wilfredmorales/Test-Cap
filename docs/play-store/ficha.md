@@ -34,7 +34,7 @@ QUÉ PUEDES HACER
 CARACTERÍSTICAS
 • Mercancías y viajeros en la misma app.
 • Banco de preguntas actualizado cuando el Ministerio publica uno nuevo.
-• Funciona sin conexión una vez descargadas las preguntas.
+• Necesita conexión a internet.
 • Sin anuncios.
 • Modo oscuro.
 
