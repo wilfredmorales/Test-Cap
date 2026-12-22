@@ -14,6 +14,8 @@ Un archivo `copia-AAAAMMDD-HHMM.tar.gz.gpg`, **cifrado con AES-256**, con:
 | `cuentas.sql` | Cuentas de acceso: correos, contraseñas **cifradas** y verificación en dos pasos |
 | `LEEME.txt` | Fecha, commit del repositorio y tamaño |
 
+**No guarda** el esquema `trading` (datos del bot de trading), que está en el mismo proyecto de Supabase.
+
 Se guarda 90 días en **Actions → Copia de seguridad → (ejecución) → Artifacts**.
 El repositorio es público: cualquiera con cuenta de GitHub puede descargar el archivo, pero
 **sin la frase no se puede abrir**. Por eso la frase es lo que hay que proteger.
@@ -142,6 +144,10 @@ psql "$DESTINO_URL" -f supabase/tests/seguridad_rls.sql
 Al terminar, borra la copia descifrada, que lleva los correos y contraseñas cifradas: `rm -r ../copia`.
 
 ### Ensayos
+
+**Ensayo automático**: **Actions → Ensayo de restauración → Run workflow**. Abre la última copia, repite los pasos
+1 a 5 en una base desechable dentro de GitHub y compara cada tabla con la copia. No toca Supabase y su registro solo
+dice PASA o FALLA. Lo hace `scripts/ensayo-restauracion.py`: si cambias un paso de esta guía, cámbialo también ahí.
 
 | Fecha | Dónde | Resultado |
 |---|---|---|

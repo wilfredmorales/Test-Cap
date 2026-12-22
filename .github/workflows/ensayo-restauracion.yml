@@ -1,0 +1,46 @@
+name: Ensayo de restauración
+
+# Comprueba que la última copia de seguridad se puede restaurar de verdad.
+# - Descarga la copia cifrada más reciente, la abre con BACKUP_PASSPHRASE y la restaura en una base
+#   DESECHABLE dentro de la máquina de GitHub, que se destruye al terminar.
+# - No toca Supabase: no recibe SUPABASE_DB_URL ni ninguna otra clave del proyecto.
+# - El registro es público: solo dice PASA o FALLA, sin datos ni número de usuarios.
+# Se lanza a mano (Actions → Ensayo de restauración → Run workflow). Detalle: docs/copias-seguridad.md
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # descargar la copia, que es un artefacto de otro workflow
+
+concurrency:
+  group: ensayo-restauracion
+  cancel-in-progress: false
+
+jobs:
+  ensayo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Descargar la última copia (cifrada)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=$(gh run list --workflow copia-seguridad.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          [ -n "$id" ] || { echo "::error::No hay ninguna copia correcta"; exit 1; }
+          gh run download "$id" --dir "$RUNNER_TEMP/copias"
+
+      - name: Restaurar y comprobar
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob globstar
+          copias=("$RUNNER_TEMP"/copias/**/*.tar.gz.gpg)
+          [ "${#copias[@]}" -eq 1 ] || { echo "::error::Se esperaba una copia y hay ${#copias[@]}"; exit 1; }
+          python3 scripts/ensayo-restauracion.py "${copias[0]}"
