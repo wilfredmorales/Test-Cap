@@ -48,7 +48,7 @@ Estado: **aprobada e implementada (28-11-2026)**. Avisos del linter de Supabase 
 ## 5. Casos límite
 
 - Admin que pierde el rol o se elimina: sus usuarios pasan al principal.
-- Suspender = desactivar + expulsar en ≤ 2 min; reactivable. Dar de baja = borrado definitivo (solo principal).
+- Suspender = desactivar + expulsar en ≤ 5 min con la app a la vista (spec 010); reactivable. Dar de baja = borrado definitivo (solo principal).
 - Tope: con 10 invitados sin acceso, el admin no puede invitar más hasta dar acceso o desactivar alguno.
 - Un admin no puede ver ni buscar usuarios ajenos.
 - Riesgo aceptado: sin verificación en dos pasos, quien robe la contraseña de un admin secundario controla a **sus**

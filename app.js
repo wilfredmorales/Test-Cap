@@ -944,31 +944,15 @@ function pantallaNuevaClave(invitacion = false) {
 /* ---------- la cuenta sigue existiendo y activa ---------- */
 
 let comprobandoCuenta = false;
+let hayMiEstado = true; // falso si la base de datos aún no tiene mi_estado() (migración 012)
+
 /** Pregunta al servidor si la cuenta sigue existiendo y activa; si no, cierra la sesión en este dispositivo. */
 async function comprobarCuentaViva() {
   if (!usuario || comprobandoCuenta || !navigator.onLine || !sb) return;
   comprobandoCuenta = true;
   try {
-    let motivo = null;
-    const { error } = await sb.auth.getUser();
-    if (error) {
-      // Sin conexión o fallo del servidor: no se expulsa a nadie por eso.
-      if (![401, 403, 404].includes(error.status) && !/not exist|not found|banned/i.test(error.message || '')) return;
-      // Sesión borrada (otro dispositivo o cierre por el admin) frente a cuenta eliminada o desactivada.
-      motivo = (error.code === 'session_not_found' || /session not found/i.test(error.message || ''))
-        ? MOTIVO_OTRO_DISPOSITIVO
-        : 'Tu cuenta ya no está disponible. Si crees que es un error, contacta con el administrador.';
-    } else {
-      const { data: p, error: e2 } = await sb.from('perfiles').select('activo').eq('id', usuario.id).maybeSingle();
-      if (e2) return;
-      if (!p) motivo = 'Tu cuenta ha sido eliminada.';
-      else if (!p.activo) motivo = 'Tu cuenta ha sido desactivada. Contacta con el administrador.';
-      else {
-        // Spec 007: 1 dispositivo por cuenta. Si se ha entrado en otro, esta sesión ya no existe.
-        const { data: vigente, error: e3 } = await sb.rpc('mi_sesion_vigente');
-        if (!e3 && vigente === false) motivo = MOTIVO_OTRO_DISPOSITIVO;
-      }
-    }
+    const motivo = await motivoDeSalida();
+    if (motivo === undefined) return;
     if (motivo) { await expulsar(motivo); return; }
     if (Date.now() - ultimaSincronizacion > 30 * 60 * 1000 && (!session || session.terminado)) {
       const antes = acceso && acceso.completo;
@@ -976,6 +960,42 @@ async function comprobarCuentaViva() {
       if ((cambia || antes !== (acceso && acceso.completo)) && usuario && (!session || session.terminado)) pantallaInicio();
     }
   } finally { comprobandoCuenta = false; }
+}
+
+/** Por qué hay que sacar al usuario: texto, null si todo va bien o undefined si no se pudo saber. Una sola petición (spec 010). */
+async function motivoDeSalida() {
+  if (!hayMiEstado) return motivoDeSalidaAnterior();
+  const { data, error, status } = await sb.rpc('mi_estado');
+  if (error) {
+    if (error.code === 'PGRST202') hayMiEstado = false;
+    // Token rechazado: se confirma antes de expulsar. Sin conexión o fallo del servidor: no se expulsa a nadie por eso.
+    else if (![401, 403].includes(status)) return undefined;
+    return motivoDeSalidaAnterior();
+  }
+  if (!data) return undefined;
+  if (data.cuenta === 'eliminada') return 'Tu cuenta ha sido eliminada.';
+  if (data.cuenta === 'desactivada') return 'Tu cuenta ha sido desactivada. Contacta con el administrador.';
+  // Spec 007: 1 dispositivo por cuenta. Si se ha entrado en otro, esta sesión ya no existe.
+  return data.sesion === false ? MOTIVO_OTRO_DISPOSITIVO : null;
+}
+
+/** Lo mismo con tres peticiones: si falta la migración 012 o para confirmar un token rechazado. */
+async function motivoDeSalidaAnterior() {
+  const { error } = await sb.auth.getUser();
+  if (error) {
+    // Sin conexión o fallo del servidor: no se expulsa a nadie por eso.
+    if (![401, 403, 404].includes(error.status) && !/not exist|not found|banned/i.test(error.message || '')) return undefined;
+    // Sesión borrada (otro dispositivo o cierre por el admin) frente a cuenta eliminada o desactivada.
+    return (error.code === 'session_not_found' || /session not found/i.test(error.message || ''))
+      ? MOTIVO_OTRO_DISPOSITIVO
+      : 'Tu cuenta ya no está disponible. Si crees que es un error, contacta con el administrador.';
+  }
+  const { data: p, error: e2 } = await sb.from('perfiles').select('activo').eq('id', usuario.id).maybeSingle();
+  if (e2) return undefined;
+  if (!p) return 'Tu cuenta ha sido eliminada.';
+  if (!p.activo) return 'Tu cuenta ha sido desactivada. Contacta con el administrador.';
+  const { data: vigente, error: e3 } = await sb.rpc('mi_sesion_vigente');
+  return !e3 && vigente === false ? MOTIVO_OTRO_DISPOSITIVO : null;
 }
 
 const MOTIVO_OTRO_DISPOSITIVO = 'Se ha cerrado la sesión en este dispositivo porque tu cuenta se ha abierto en otro '
@@ -988,7 +1008,7 @@ async function expulsar(motivo) {
   pantallaLogin({ error: motivo });
 }
 
-setInterval(comprobarCuentaViva, 2 * 60 * 1000);
+setInterval(() => { if (document.visibilityState === 'visible') comprobarCuentaViva(); }, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') comprobarCuentaViva(); });
 window.addEventListener('online', comprobarCuentaViva);
 
@@ -2538,12 +2558,27 @@ let hayRed = true;
 let comprobandoRed = false;
 const RED_CADA = 15000, RED_ESPERA = 8000, RED_REINTENTO = 2000;
 
-/** Pide un archivo mínimo a la web. Cualquier respuesta, aunque sea de error, significa que hay red. */
-async function respondeLaWeb() {
+/** Cualquier respuesta, aunque sea de error, significa que hay red. */
+async function responde(url) {
   const corte = new AbortController();
   const reloj = setTimeout(() => corte.abort(), RED_ESPERA);
-  try { await fetch(`version.json?red=${Date.now()}`, { method: 'HEAD', cache: 'no-store', signal: corte.signal }); return true; }
+  try { await fetch(url, { method: 'HEAD', cache: 'no-store', signal: corte.signal }); return true; }
   catch { return false; } finally { clearTimeout(reloj); }
+}
+
+/** Pide un archivo mínimo a la web. */
+const respondeLaWeb = () => responde(`version.json?red=${Date.now()}`);
+
+/**
+ * ¿Responde la web o, si GitHub está caído, Supabase? (spec 010). A la vez, para no tardar más en avisar.
+ * Sin clave, Supabase contesta 401 en la puerta de entrada, sin gastar base de datos.
+ */
+function respondeAlguien() {
+  return new Promise(resolver => {
+    const pruebas = [respondeLaWeb(), responde(`${SUPABASE_URL}/auth/v1/health`)];
+    pruebas.forEach(p => p.then(ok => { if (ok) resolver(true); }));
+    Promise.all(pruebas).then(() => resolver(false));
+  });
 }
 
 /** Comprueba la red de verdad (spec 009). Hacen falta dos fallos seguidos para bloquear, así un microcorte no molesta. */
@@ -2551,10 +2586,10 @@ async function comprobarRed() {
   if (comprobandoRed || !/^https?:$/.test(location.protocol)) return;
   comprobandoRed = true;
   try {
-    let ok = navigator.onLine && await respondeLaWeb();
+    let ok = navigator.onLine && await (hayRed ? respondeLaWeb() : respondeAlguien());
     if (!ok && navigator.onLine && hayRed) {
       await new Promise(r => setTimeout(r, RED_REINTENTO));
-      ok = await respondeLaWeb();
+      ok = await respondeAlguien();
     }
     const vuelve = ok && !hayRed;
     hayRed = ok;
