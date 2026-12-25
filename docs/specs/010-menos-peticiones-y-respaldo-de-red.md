@@ -1,6 +1,6 @@
 # Spec 010 · Menos peticiones por usuario y respaldo de red
 
-Estado: **aprobada por el titular (25-12-2026), implementada; migración 012 sin aplicar en producción**.
+Estado: **aprobada por el titular (25-12-2026), implementada**. Migración 012 aplicada en producción el 25-12-2026; pruebas SQL en local: 79 PASA, 0 FALLA.
 
 ## 1. Objetivo
 - Que cada app abierta gaste menos Supabase: 1 petición cada 5 min y solo con la app a la vista (antes 3 cada 2 min, también en
