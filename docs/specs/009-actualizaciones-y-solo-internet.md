@@ -20,7 +20,7 @@ Ninguna tabla. Archivos: `version.json` (manual), `capacitor.config.json`, `sw.j
 - Obligatoria web: `APP_VERSION` (app.js) < `minima` (version.json) → aviso que no se cierra.
 - APK mínimo: versionCode instalado (plugin `@capacitor/app`) < `apk_minimo` → aviso con "Descargar".
 - Red: no basta `navigator.onLine` (en el APK sin permiso de red dice siempre que sí). `comprobarRed()` pide `version.json`
-  a la web al abrir, al volver a la app y cada 15 s con la app a la vista. Dos fallos seguidos → capa que bloquea todo, también los test.
+  a la web al abrir, al volver a la app y cada 15 s con la app a la vista. En el segundo intento vale también que responda Supabase (spec 010). Dos fallos seguidos → capa que bloquea todo, también los test.
   El APK declara `ACCESS_NETWORK_STATE` para enterarse al momento.
 - `sw.js` pasa a borrar cachés y darse de baja (adiós modo sin conexión).
 

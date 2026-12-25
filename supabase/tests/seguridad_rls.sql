@@ -195,6 +195,36 @@ begin
   begin perform public.cerrar_dispositivos_de(adm); ko := ko + 1; det := det || ' [FALLA S57 admin cierra su propia sesión desde el panel]'; exception when others then ok := ok + 1; end;
   reset role;
 
+  -- ===== S73-S78 (migración 012): mi_estado(). Las copias anteriores a la 012 no la tienen: se omiten y se dice =====
+  if to_regprocedure('public.mi_estado()') is null then
+    det := det || ' [OMITIDAS S73-S78: falta la migración 012]';
+  else
+    insert into auth.sessions (id, user_id, created_at, updated_at, aal) values (s2, b, now(), now(), 'aal1');
+    perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated', 'session_id', s2)::text, true);
+    set local role authenticated;
+    if public.mi_estado() = '{"cuenta":"activa","sesion":true}' then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S73 cuenta activa con sesión]'; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated', 'session_id', s1)::text, true);
+    if public.mi_estado() = '{"cuenta":"activa","sesion":false}' then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S74 sesión cerrada no detectada]'; end if;
+    -- Con el session_id de otro usuario no vale
+    perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated', 'session_id', s2)::text, true);
+    if public.mi_estado() ->> 'sesion' = 'false' then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S75 sesión ajena dada por propia]'; end if;
+    reset role;
+    update public.perfiles set activo = false where id = b;
+    perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated', 'session_id', s2)::text, true);
+    set local role authenticated;
+    if public.mi_estado() ->> 'cuenta' = 'desactivada' then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S76 cuenta desactivada no detectada]'; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
+    if public.mi_estado() = '{"cuenta":"eliminada","sesion":false}' then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S77 cuenta eliminada no detectada]'; end if;
+    reset role;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    set local role anon;
+    begin perform public.mi_estado(); ko := ko + 1; det := det || ' [FALLA S78 anon usa mi_estado]'; exception when insufficient_privilege then ok := ok + 1; end;
+    reset role;
+    perform set_config('request.jwt.claims', '', true);
+    update public.perfiles set activo = true where id = b;
+    delete from auth.sessions where user_id = b;
+  end if;
+
   -- ===== S58-S72 (migración 011): administrador secundario con sus invitados =====
   insert into auth.users (id, email, raw_user_meta_data, aud, role) values
     (sec, 'secundario@test.local', '{"nombre":"Sec"}', 'authenticated', 'authenticated'),

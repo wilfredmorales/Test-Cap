@@ -37,7 +37,7 @@ Sin tablas nuevas.
 
 ## 5. Casos límite
 
-- Dispositivo expulsado: su token de acceso sigue valiendo hasta 1 h. La app ya comprueba la cuenta cada 2 min; se
+- Dispositivo expulsado: su token de acceso sigue valiendo hasta 1 h. La app ya comprueba la cuenta cada 5 min (2 antes de la spec 010); se
   añade la comprobación de que **su sesión sigue existiendo** (`session_id` del token) y, si no, sale con el aviso
   "Has iniciado sesión en otro dispositivo".
 - "Cerrar sesión" hoy cierra **todas** las sesiones del usuario (es el modo por defecto de Supabase). Pasa a cerrar solo
@@ -47,7 +47,7 @@ Sin tablas nuevas.
 
 ## 6. Criterios de aceptación
 
-1. Usuario normal con sesión en el dispositivo A inicia sesión en B → A sale en ≤ 2 min con el aviso "Has iniciado
+1. Usuario normal con sesión en el dispositivo A inicia sesión en B → A sale en ≤ 5 min con la app a la vista (spec 010) con el aviso "Has iniciado
    sesión en otro dispositivo" y queda en la pantalla de acceso. Si vuelve a entrar en A, es B quien sale.
 2. Admin: sin límite.
 3. El admin ve en Usuarios el dispositivo (navegador y última actividad) de cada usuario y puede cerrar su sesión.
