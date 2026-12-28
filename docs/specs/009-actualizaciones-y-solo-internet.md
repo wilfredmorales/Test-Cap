@@ -11,12 +11,14 @@ Estado: **aprobada por el titular (16-12-2026) e implementada**.
 
 ## 2. Datos afectados
 Ninguna tabla. Archivos: `version.json` (manual), `capacitor.config.json`, `sw.js`, `sin-conexion.html`, `app.js`
-(`comprobarVersion()`, `avisoVersion()`, `pintarConexion()`, `buildApk()`, `firmaPublicada()`, `init()`), `styles.css`, `package.json`.
+(`comprobarVersion()`, `avisoVersion()`, `pintarConexion()`, `buildApk()`, `hayVersionNueva()`, `init()`), `styles.css`, `package.json`, `scripts/version.mjs`.
 
 ## 3. Cómo funciona
 - APK: `server.url` = la web de GitHub Pages, así el APK siempre carga la última versión publicada. Sin red: `sin-conexion.html`.
-- Versión nueva: se compara la huella (ETag/Last-Modified) de `app.js` publicado con la del que está en marcha (la copia guardada en el
-  dispositivo, que GitHub Pages deja usar 10 min). "Actualizar" baja los archivos saltándose esa copia. Al abrir, al volver a la app y cada 5 min.
+- Versión nueva: `ultima` (version.json) > `APP_VERSION` en marcha, y el `app.js` publicado ya trae un número mayor → aviso.
+  "Actualizar" baja los archivos saltándose la copia guardada (10 min). Al abrir, al volver a la app y cada 5 min.
+  No se usa la huella (ETag): GitHub Pages da huellas distintas para el mismo archivo y el aviso salía sin cambios (28-12-2026).
+- Al cambiar la app hay que subir juntos `APP_VERSION` y `ultima`: `scripts/version.mjs` (workflow "Versión de la app") falla si se olvida.
 - Obligatoria web: `APP_VERSION` (app.js) < `minima` (version.json) → aviso que no se cierra.
 - APK mínimo: versionCode instalado (plugin `@capacitor/app`) < `apk_minimo` → aviso con "Descargar".
 - Red: no basta `navigator.onLine` (en el APK sin permiso de red dice siempre que sí). `comprobarRed()` pide `version.json`
