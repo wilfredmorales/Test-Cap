@@ -2473,26 +2473,21 @@ async function irANuevaClave() {
 
 /* --- actualizaciones y conexión (spec 009) --- */
 
-/** Versión de la app. Para obligar a todos a actualizar: súbela y pon el mismo número en "minima" de version.json. */
-const APP_VERSION = 20261224;
-let firmaApp = null;
-
-/** ETag sin la marca de compresión (W/), que puede cambiar entre una petición y otra del mismo archivo. */
-const huella = r => (r.headers.get('etag') || r.headers.get('last-modified') || '').replace(/^W\//, '') || null;
-
-/** Huella de app.js publicado (cambia con cada publicación en GitHub Pages). */
-async function firmaPublicada() {
-  const r = await fetch('app.js', { method: 'HEAD', cache: 'no-store' });
-  return r.ok ? huella(r) : null;
-}
+/**
+ * Versión de la app: número que sube con cada cambio (la fecha AAAAMMDD; si ya se usó ese día, el siguiente).
+ * Tiene que ser igual a "ultima" de version.json; lo exige scripts/version.mjs en cada pull request.
+ * Para obligar a todos a actualizar, pon también ese número en "minima".
+ */
+const APP_VERSION = 20261228;
 
 /**
- * Huella del app.js que está en marcha. GitHub Pages deja guardarlo 10 min, así que al abrir puede arrancar
- * el anterior: se lee de la copia guardada, no de la web, o la versión nueva pasaría desapercibida.
+ * ¿El app.js publicado es ya más nuevo que el que está en marcha? Se lee su número, no la huella (ETag): GitHub Pages
+ * da huellas distintas para el mismo archivo según el servidor que responda, y el aviso salía sin haber cambios.
  */
-async function firmaEnMarcha() {
-  const r = await fetch('app.js', { cache: 'force-cache' });
-  return r.ok ? huella(r) : null;
+async function hayVersionNueva() {
+  const r = await fetch('app.js', { cache: 'no-store' });
+  const m = r.ok && /^const APP_VERSION = (\d+);/m.exec(await r.text());
+  return !!m && Number(m[1]) > APP_VERSION;
 }
 
 /** Baja los archivos saltándose la copia guardada y recarga; con un simple reload() podría volver a arrancar la anterior. */
@@ -2512,19 +2507,13 @@ async function buildApk() {
 async function comprobarVersion() {
   if (!navigator.onLine || !/^https?:$/.test(location.protocol)) return;
   try {
-    if (firmaApp == null) firmaApp = await firmaEnMarcha();
-    const [firma, v] = await Promise.all([
-      firmaPublicada(),
-      fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)),
-    ]);
-    if (v) {
-      const build = await buildApk();
-      if (build != null && v.apk_minimo && build < v.apk_minimo) return avisoVersion('apk', v);
-      if (v.minima && APP_VERSION < v.minima) return avisoVersion('obligatoria', v);
-    }
-    if (!firma) return;
-    if (firmaApp == null) firmaApp = firma;
-    else if (firma !== firmaApp) avisoVersion('nueva', v);
+    const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const v = await r.json();
+    const build = await buildApk();
+    if (build != null && v.apk_minimo && build < v.apk_minimo) return avisoVersion('apk', v);
+    if (v.minima && APP_VERSION < v.minima) return avisoVersion('obligatoria', v);
+    if (v.ultima > APP_VERSION && await hayVersionNueva()) avisoVersion('nueva', v);
   } catch { /* sin datos de versión: se vuelve a mirar más tarde */ }
 }
 

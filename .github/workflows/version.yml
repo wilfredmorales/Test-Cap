@@ -1,0 +1,25 @@
+name: Versión de la app
+
+# Falla si cambia la app y no se sube su número de versión (spec 009): sin él, los usuarios no reciben el aviso.
+# Solo lee el repo; no instala nada ni ejecuta código de terceros.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Comprobar el número de versión
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/version.mjs "$BASE"

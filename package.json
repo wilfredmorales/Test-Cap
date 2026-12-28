@@ -10,6 +10,7 @@
     "mapa:estado": "node scripts/mapa.mjs --estado",
     "prepare": "git config core.hooksPath .githooks || true",
     "verificar": "node scripts/mapa.mjs --check",
+    "version:app": "node scripts/version.mjs",
     "vigilar": "node scripts/vigilar-mapa.mjs"
   },
   "devDependencies": {
