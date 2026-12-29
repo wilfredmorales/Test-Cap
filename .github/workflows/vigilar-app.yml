@@ -1,0 +1,47 @@
+name: Vigilar que la app responde
+
+# Spec 013. Cada 15 minutos mira la web y Supabase desde fuera: si Supabase cae, los avisos por Telegram tampoco
+# saldrían. Si algo no responde, la tarea falla y GitHub avisa por correo (como mucho una vez por hora).
+# GitHub puede retrasar estas tareas, y las desactiva tras 60 días sin commits.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WEB: https://wilfredmorales.github.io/Test-Cap
+      API: https://bzalfptgfqsoalqgsklr.supabase.co
+    steps:
+      - name: Comprobar web y Supabase
+        run: |
+          set -uo pipefail
+          fallos=""
+          # Tres intentos separados: un microcorte no avisa.
+          probar() { # nombre, códigos válidos, url y opciones de curl
+            local nombre=$1 validos=$2 code=000; shift 2
+            for i in 1 2 3; do
+              code=$(curl -s -o /tmp/r -w '%{http_code}' --max-time 15 "$@") || code=000
+              if [[ " $validos " == *" $code "* ]]; then echo "$nombre: bien ($code)"; return; fi
+              [ "$i" = 3 ] || sleep 30
+            done
+            echo "$nombre: FALLA ($code)"; fallos="$fallos $nombre($code)"
+          }
+          probar "web" "200" "$WEB/"
+          probar "app.js" "200" "$WEB/app.js"
+          # Sin clave, 401 significa que la puerta de entrada responde.
+          probar "cuentas" "200 401" "$API/auth/v1/health"
+          # GET a la función: 405 significa que está publicada y arranca, sin guardar nada.
+          probar "avisos" "405" "$API/functions/v1/incidencias"
+          [ -z "$fallos" ] && exit 0
+          hace=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)
+          previos=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/vigilar-app.yml/runs?status=failure&created=>$hace&per_page=1" --jq .total_count 2>/dev/null || echo 0)
+          if [ "$previos" != 0 ]; then echo "::warning::Sigue fallando:$fallos (ya avisado hace menos de 1 h)"; exit 0; fi
+          echo "::error::No responde:$fallos"; exit 1

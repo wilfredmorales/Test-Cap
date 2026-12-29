@@ -97,6 +97,7 @@ const ICONOS = {
   flecha: '<path d="M9 6l6 6-6 6"/>',
   escudo: '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
   inicio: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+  alerta: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17v.1"/>',
   alta: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.3-5.5 6.5-5.5 1.4 0 2.6.3 3.6.9M18 14v6M15 17h6"/>',
 };
 const icono = (n, cls = 'ico') => h('span', {
@@ -196,6 +197,127 @@ function confirmar(mensaje, aceptar = 'Sí', cancelar = 'Cancelar', peligro = fa
     btnOk.focus();
   });
 }
+
+/* ---------- incidencias (spec 013) ---------- */
+// Avisa al titular de los fallos. Regla: un fallo al avisar nunca molesta al usuario ni genera otro aviso.
+
+const URL_INCIDENCIAS = `${SUPABASE_URL}/functions/v1/incidencias`;
+const COLA_INCIDENCIAS = 'cap.incidencias';
+const ES_RED = /failed to fetch|networkerror|network request|load failed|sin conexión|necesitas conexión|aborted/i;
+const vistasIncidencia = new Map(); // fallo → última vez, para no repetir el mismo en 10 s
+let ultimoFallo = '';
+let enviadas = 0;
+
+const pantallaActual = () => document.body.dataset.vista || (usuario ? 'app' : 'acceso');
+
+/** Envía una incidencia. Devuelve su tique; lanza error si no se pudo. */
+async function enviarIncidencia(datos) {
+  let token = null;
+  try { token = sb && (await sb.auth.getSession()).data.session?.access_token; } catch { /* sin sesión */ }
+  const r = await fetch(URL_INCIDENCIAS, {
+    method: 'POST', keepalive: true,
+    headers: { 'content-type': 'application/json', apikey: SUPABASE_ANON, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(datos),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || 'No se pudo enviar.'); e.estado = r.status; throw e; }
+  return j.ticket;
+}
+
+/** Apunta un fallo sin que el usuario haga nada. Tipos: los de la función "incidencias". */
+function reportar(tipo, error, detalle = '') {
+  try {
+    if (/^(localhost|127\.)/.test(location.hostname)) return; // pruebas en local
+    const mensaje = String((error && error.message) || error || 'Error sin descripción').slice(0, 1000);
+    if (ES_RED.test(mensaje)) tipo = 'red';
+    const id = `${tipo}|${mensaje}`, ahora = Date.now();
+    if (ahora - (vistasIncidencia.get(id) || 0) < 10000 || enviadas >= 30) return;
+    vistasIncidencia.set(id, ahora); enviadas++;
+    ultimoFallo = `${tipo}: ${mensaje}`;
+    const datos = { tipo, mensaje, detalle: String(detalle || (error && error.stack) || '').slice(0, 2000), pantalla: pantallaActual(), version: APP_VERSION };
+    const guardar = () => lsSet(COLA_INCIDENCIAS, [...lsGet(COLA_INCIDENCIAS, []), datos].slice(-10));
+    if (tipo === 'red' || !navigator.onLine) guardar();
+    else enviarIncidencia(datos).catch(e => { if (!e.estado) guardar(); });
+  } catch { /* avisar nunca rompe la app */ }
+}
+
+/** Envía lo que quedó guardado sin conexión. */
+async function vaciarIncidencias() {
+  const cola = lsGet(COLA_INCIDENCIAS, []);
+  if (!Array.isArray(cola) || !cola.length || !navigator.onLine) return;
+  lsDel(COLA_INCIDENCIAS);
+  for (let i = 0; i < cola.length; i++) {
+    try { await enviarIncidencia(cola[i]); }
+    catch (e) { if (!e.estado) { lsSet(COLA_INCIDENCIAS, [...cola.slice(i), ...lsGet(COLA_INCIDENCIAS, [])].slice(-10)); return; } }
+  }
+}
+
+/** fetch del cliente de Supabase: igual que el normal, pero apunta las respuestas que indican un fallo de la app. */
+async function fetchVigilado(url, opciones) {
+  const r = await fetch(url, opciones);
+  try {
+    const ruta = new URL(typeof url === 'string' ? url : url.url || url.href).pathname;
+    const deDatos = ruta.startsWith('/rest/');
+    const tipo = r.status >= 500 ? 'servidor'
+      : deDatos && r.status === 401 ? 'sesion'
+        : deDatos && [400, 403, 404].includes(r.status) ? 'datos' : null;
+    if (tipo) r.clone().text().then(t => reportar(tipo, `HTTP ${r.status} en ${ruta}`, t.slice(0, 500)), () => {});
+  } catch { /* nada */ }
+  return r;
+}
+
+window.addEventListener('error', e => {
+  // Solo fallos de esta app: ni extensiones del navegador ni avisos inofensivos.
+  if (!e.filename || !e.filename.startsWith(location.origin) || /ResizeObserver loop/.test(e.message)) return;
+  reportar('codigo', e.error || e.message, `${e.filename.split('/').pop()}:${e.lineno}:${e.colno}\n${(e.error && e.error.stack) || ''}`);
+});
+window.addEventListener('unhandledrejection', e => {
+  const m = String((e.reason && (e.reason.stack || e.reason.message)) || e.reason || '');
+  if (/-extension:\/\//.test(m) || (e.reason && e.reason.name === 'AbortError')) return;
+  reportar('codigo', e.reason);
+});
+
+/** "Tengo un problema": el usuario lo cuenta y recibe un número de tique. */
+function pedirAyuda() {
+  const pantalla = pantallaActual(), fallo = ultimoFallo;
+  const texto = h('textarea', { id: 'ayuda-texto', rows: 4, maxlength: 1000, placeholder: 'Qué estabas haciendo y qué ha pasado' });
+  const contacto = usuario ? null : h('input', { id: 'ayuda-contacto', type: 'email', maxlength: 200, autocomplete: 'email' });
+  const zonaAviso = h('div');
+  const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Enviar');
+  const cerrar = () => capa.remove();
+  const btnCerrar = h('button', { class: 'btn', type: 'button', onclick: cerrar }, 'Cancelar');
+  const form = h('form', {
+    class: 'form', novalidate: true,
+    onsubmit: async e => {
+      e.preventDefault();
+      if (texto.value.trim().length < 5) { zonaAviso.replaceChildren(aviso('error', 'Cuéntanos un poco más.')); return; }
+      if (contacto && contacto.value.trim() && !correoValido(contacto.value.trim())) { zonaAviso.replaceChildren(aviso('error', 'Escribe un correo válido.')); return; }
+      botonCargando(btn, true, 'Enviando…');
+      try {
+        const ticket = await enviarIncidencia({
+          tipo: 'ayuda', mensaje: texto.value.trim(), contacto: contacto ? contacto.value.trim() : '',
+          detalle: fallo ? `Último fallo: ${fallo}` : '', pantalla, version: APP_VERSION,
+        });
+        form.replaceChildren(aviso('ok', 'Recibido. Lo revisaremos.'),
+          h('p', {}, 'Tu número de tique: ', h('strong', { class: 'mono' }, ticket)), h('div', { class: 'row end' }, btnCerrar));
+        btnCerrar.textContent = 'Cerrar'; btnCerrar.focus();
+      } catch (err) {
+        botonCargando(btn, false);
+        zonaAviso.replaceChildren(aviso('error', `${traducirError(err)} También puedes escribir a ${CONTACTO}.`));
+      }
+    },
+  },
+  h('p', { class: 'muted small' }, 'Se envía también la pantalla, la versión de la app y el último error. No escribas contraseñas.'),
+  zonaAviso,
+  h('label', { class: 'field' }, h('span', { class: 'field-label' }, '¿Qué ha pasado?'), h('span', { class: 'field-input' }, texto)),
+  contacto ? h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Tu correo, para responderte (opcional)'), h('span', { class: 'field-input' }, contacto)) : null,
+  h('div', { class: 'row end' }, btnCerrar, btn));
+  const capa = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ayuda-t' },
+    h('div', { class: 'card modal-card' }, h('h2', { id: 'ayuda-t' }, 'Tengo un problema'), form));
+  document.body.append(capa);
+  texto.focus();
+}
+const botonAyuda = () => h('button', { class: 'btn link', type: 'button', onclick: pedirAyuda }, 'Tengo un problema');
 
 /* ---------- captcha ---------- */
 
@@ -536,6 +658,7 @@ async function entrarConSesion(s) {
     await cargarPerfil();
   } catch (e) {
     usuario = null;
+    reportar('arranque', `No se pudo cargar el perfil: ${e.message}`);
     pantallaLogin({ error: 'No se pudo cargar tu perfil: ' + traducirError(e) });
     return;
   }
@@ -551,7 +674,7 @@ async function entrarConSesion(s) {
   if (!banco) render(h('div', { class: 'auth-form solo' }, h('div', { class: 'auth-card' },
     h('h2', {}, 'Preparando las preguntas…'), h('p', { class: 'muted' }, 'La primera vez tarda unos segundos.'))));
   try { await sincronizarBanco(); }
-  catch (e) { return errorFatal('No se pudieron cargar las preguntas', e.message); }
+  catch (e) { return errorFatal('No se pudieron cargar las preguntas', e.message, 'preguntas'); }
   const pendiente = lsGet(LS.session(), null);
   if (pendiente && Array.isArray(pendiente.ids) && pendiente.ids.some(c => !porCodigo.has(c))) {
     lsDel(LS.session()); // test empezado con preguntas que este banco ya no tiene (p. ej. acceso caducado)
@@ -760,6 +883,7 @@ function marcoAcceso(titulo, subtitulo, ...contenido) {
         h('h2', { class: 'auth-title' }, titulo),
         subtitulo ? h('p', { class: 'muted' }, subtitulo) : null,
         ...contenido,
+        h('p', { class: 'auth-alt small' }, botonAyuda()),
         // Play Store (política de información gubernamental): dejar claro que no es una app oficial.
         avisoOrigen())));
 }
@@ -797,6 +921,7 @@ function pantallaLogin({ error, info, email = '' } = {}) {
       botonCargando(btn, false);
       if (err) {
         const txt = traducirError(err);
+        reportar('login', err);
         zonaAviso.replaceChildren(aviso('error', txt));
         if (/confirmado/.test(txt)) {
           zonaAviso.append(h('button', {
@@ -934,6 +1059,7 @@ function pantallaAceptarEnlace({ token, tipo }, correoAbierto = '') {
     try { ({ data, error } = await sb.auth.verifyOtp({ token_hash: token, type: tipo })); } catch (e) { error = e; }
     botonCargando(btn, false);
     if (error || !data || !data.session) {
+      reportar('enlace', error || 'El enlace no abrió sesión');
       // 4xx (menos 429): el enlace ya no sirve. Sin conexión, límite o fallo del servidor: se puede reintentar.
       const gastado = !error || (error.status >= 400 && error.status < 500 && error.status !== 429);
       if (!gastado) { zonaAviso.replaceChildren(aviso('error', traducirError(error))); return; }
@@ -1722,6 +1848,9 @@ function pantallaPerfil() {
     h('section', { class: 'card' }, h('h2', {}, 'Sesión'),
       h('p', { class: 'muted small' }, 'Cierra la sesión en este dispositivo.'),
       h('button', { class: 'btn danger', type: 'button', onclick: cerrarSesion }, 'Cerrar sesión')),
+    h('section', { class: 'card' }, h('h2', {}, 'Ayuda'),
+      h('p', { class: 'muted small' }, '¿Algo no funciona? Cuéntalo y recibirás un número de tique.'),
+      h('button', { class: 'btn', type: 'button', onclick: pedirAyuda }, 'Tengo un problema')),
     h('section', { class: 'card' }, h('h2', {}, 'Privacidad y datos'),
       h('p', { class: 'small' }, 'Consulta qué datos guardamos y para qué en la ',
         h('a', { href: 'privacidad.html' }, 'política de privacidad'), '. Datos del titular en el ',
@@ -1838,6 +1967,7 @@ function pestanasAdmin() {
     ? {
       resumen: ['grafico', 'Resumen', adminResumen, 'Resumen'],
       usuarios: ['usuarios', 'Usuarios', adminUsuarios, 'Usuarios'],
+      incidencias: ['alerta', 'Incidencias', adminIncidencias, 'Fallos'],
       altas: ['alta', 'Altas nuevas', adminAltas, 'Altas'],
       admins: ['escudo', 'Administradores', adminAdmins, 'Admins'],
       resultados: ['historial', 'Resultados', adminResultados, 'Notas'],
@@ -2230,6 +2360,51 @@ function menuAcciones(grupos) {
   return h('span', { class: 'menu-ancla' }, boton, menu);
 }
 
+/* --- pestaña Incidencias (solo principal, spec 013) --- */
+
+const TIPOS_INCIDENCIA = {
+  ayuda: 'Pide ayuda', arranque: 'No arranca', preguntas: 'Sin preguntas', codigo: 'Error de código', servidor: 'Error del servidor',
+  datos: 'Error de datos', login: 'Inicio de sesión', enlace: 'Enlace de acceso', sesion: 'Sesión no válida', red: 'Sin conexión',
+};
+
+async function adminIncidencias(cont, estado = 'abierta') {
+  cont.replaceChildren(h('p', { class: 'muted' }, 'Cargando…'));
+  const { data, error } = await sb.from('incidencias')
+    .select('ticket, creada, ultima, veces, tipo, mensaje, detalle, contacto, pantalla, app_version, dispositivo, estado, perfiles(nombre, email)')
+    .eq('estado', estado).order('ultima', { ascending: false }).limit(100);
+  if (error) { cont.replaceChildren(aviso('error', traducirError(error))); return; }
+  const recargar = (e = estado) => adminIncidencias(cont, e);
+  const cambiar = async i => {
+    const { error: e } = await sb.from('incidencias').update({ estado: estado === 'abierta' ? 'resuelta' : 'abierta' }).eq('ticket', i.ticket);
+    if (e) return toast(traducirError(e));
+    toast(estado === 'abierta' ? 'Incidencia resuelta.' : 'Incidencia abierta de nuevo.'); recargar();
+  };
+  const copiar = async i => {
+    try { await navigator.clipboard.writeText(`Test-Cap: arregla la incidencia ${i.ticket}`); toast('Copiado. Pégalo en Claude.'); }
+    catch { toast(`Dile a Claude: arregla la incidencia ${i.ticket}`, 7000); }
+  };
+  const dato = (t, v) => v ? h('p', { class: 'small inc-dato' }, h('strong', {}, `${t}: `), v) : null;
+  const filas = data.map(i => filaPlegable({
+    inicial: '!', nombre: i.ticket,
+    sub: `${TIPOS_INCIDENCIA[i.tipo] || i.tipo} · ${i.perfiles ? i.perfiles.nombre || i.perfiles.email : 'sin sesión'}`,
+    etiqueta: h('span', { class: 'pill ' + (i.tipo === 'ayuda' ? 'pill-admin' : '') }, `×${i.veces}`),
+  },
+  dato('Qué ha pasado', i.mensaje),
+  dato('Usuario', i.perfiles ? `${i.perfiles.nombre || 'Sin nombre'} (${i.perfiles.email})` : i.contacto || 'Sin sesión'),
+  dato('Primera vez', fechaES(i.creada, true)), dato('Última vez', fechaES(i.ultima, true)),
+  dato('Pantalla y versión', `${i.pantalla || '—'} · ${i.app_version || '—'}`),
+  dato('Dispositivo', i.dispositivo), dato('Detalle técnico', i.detalle),
+  h('div', { class: 'user-actions' },
+    h('button', { class: 'btn sm primary', type: 'button', onclick: () => cambiar(i) }, estado === 'abierta' ? 'Marcar resuelta' : 'Volver a abrir'),
+    h('button', { class: 'btn sm', type: 'button', onclick: () => copiar(i) }, 'Copiar para Claude'))));
+  cont.replaceChildren(
+    h('div', { class: 'row toolbar' }, ['abierta', 'resuelta'].map(e => h('button', {
+      class: 'btn sm' + (e === estado ? ' primary' : ''), type: 'button', 'aria-pressed': String(e === estado), onclick: () => recargar(e),
+    }, e === 'abierta' ? 'Abiertas' : 'Resueltas'))),
+    h('section', { class: 'card' }, filas.length ? h('div', { class: 'pl-lista' }, ...filas)
+      : h('p', { class: 'empty' }, estado === 'abierta' ? 'Ninguna incidencia abierta.' : 'Ninguna incidencia resuelta.')));
+}
+
 /* --- pestaña Altas nuevas (solo principal) --- */
 
 /** Bandeja del principal (spec 008): altas que aún no ha revisado. */
@@ -2531,9 +2706,11 @@ window.addEventListener('beforeinstallprompt', e => {
 
 document.getElementById('btn-home').addEventListener('click', () => { if (usuario) irA(pantallaInicio); });
 
-function errorFatal(titulo, texto) {
+function errorFatal(titulo, texto, tipo = 'arranque') {
+  reportar(tipo, `${titulo}: ${texto}`);
   render(h('div', { class: 'auth-form solo' }, h('div', { class: 'auth-card' }, h('h2', {}, titulo), h('p', {}, texto),
-    h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Reintentar'))));
+    h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Reintentar'),
+    h('p', { class: 'auth-alt' }, botonAyuda()))));
 }
 
 /** Con la verificación activada, cambiar la contraseña exige antes el código. */
@@ -2550,7 +2727,7 @@ async function irANuevaClave() {
  * Tiene que ser igual a "ultima" de version.json; lo exige scripts/version.mjs en cada pull request.
  * Para obligar a todos a actualizar, pon también ese número en "minima".
  */
-const APP_VERSION = 20261230;
+const APP_VERSION = 20261231;
 
 /**
  * ¿El app.js publicado es ya más nuevo que el que está en marcha? Se lee su número, no la huella (ETag): GitHub Pages
@@ -2655,7 +2832,7 @@ async function comprobarRed() {
     const vuelve = ok && !hayRed;
     hayRed = ok;
     pintarConexion();
-    if (vuelve) { vaciarCola(); comprobarCuentaViva(); comprobarVersion(); }
+    if (vuelve) { vaciarIncidencias(); vaciarCola(); comprobarCuentaViva(); comprobarVersion(); }
   } finally { comprobandoRed = false; }
 }
 
@@ -2697,7 +2874,9 @@ async function init() {
 
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'cap-auth' },
+    global: { fetch: fetchVigilado },
   });
+  vaciarIncidencias();
   sb.auth.onAuthStateChange((evento, s) => {
     if (evento === 'PASSWORD_RECOVERY') { enRecuperacion = true; setTimeout(irANuevaClave, 0); }
     if (evento === 'SIGNED_OUT' && usuario) { usuario = null; perfil = null; setTimeout(() => pantallaLogin({ info: `Tu sesión ha terminado. ${MOTIVO_OTRO_DISPOSITIVO}` }), 0); }
@@ -2717,7 +2896,8 @@ async function init() {
   if (esInvitacion && data.session) lsSet('cap.claveInvitacionPendiente', data.session.user.id);
   if (data.session && lsGet('cap.claveInvitacionPendiente', null) === data.session.user.id) { pantallaNuevaClave(true); return; }
   if (data.session) await entrarConSesion(data.session);
-  else pantallaLogin({ error: errorEnlace ? traducirError({ message: errorEnlace }) : null });
+  else if (errorEnlace) reportar('enlace', errorEnlace);
+  if (!data.session) pantallaLogin({ error: errorEnlace ? traducirError({ message: errorEnlace }) : null });
 }
 
 document.addEventListener('DOMContentLoaded', init);
