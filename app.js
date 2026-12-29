@@ -492,6 +492,7 @@ function traducirError(e) {
     [/already registered|already been registered/i, 'Ya existe una cuenta con ese correo. Inicia sesión o recupera la contraseña.'],
     [/password should be at least|weak password|password is too weak/i, 'La contraseña es demasiado débil: usa al menos 8 caracteres con letras y números.'],
     [/over_email_send_rate_limit|email rate limit/i, 'El servidor ha enviado demasiados correos en la última hora. Inténtalo más tarde.'],
+    [/for security purposes.*after/i, 'Acabas de enviar un correo a esa persona. Espera un minuto y vuelve a probar.'],
     [/rate limit|too many requests/i, 'Demasiados intentos. Espera unos minutos y vuelve a probar.'],
     [/same.*password|different from the old/i, 'La nueva contraseña debe ser distinta de la anterior.'],
     [/failed to fetch|network|load failed/i, 'Sin conexión con el servidor. Comprueba tu internet.'],
@@ -906,6 +907,54 @@ function pantallaRecuperar(email = '') {
     form,
     h('p', { class: 'auth-alt' },
       h('button', { class: 'btn link', type: 'button', onclick: () => pantallaLogin({ email: form.email.value.trim() }) }, '← Volver a iniciar sesión'))));
+}
+
+/** Enlace de Test CAP (spec 012): #token_hash=…&type=invite|recovery. Lo que va tras # no llega a ningún servidor. */
+function leerEnlaceAcceso() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const token = p.get('token_hash'), tipo = p.get('type');
+  if (token === null) return null;
+  return { token, tipo, valido: /^[A-Za-z0-9_-]{20,200}$/.test(token) && ['invite', 'recovery'].includes(tipo) };
+}
+
+const montarEnlaceAcceso = (token, tipo) => `${redirectApp()}#${new URLSearchParams({ token_hash: token, type: tipo })}`;
+const borrarEnlaceDeLaBarra = () => history.replaceState(null, '', location.pathname + location.search);
+
+/** Aceptar una invitación o un cambio de contraseña. El enlace se gasta al pulsar el botón, nunca al abrir la página:
+ *  las vistas previas (WhatsApp) y los antivirus de correo abren los enlaces y antes los dejaban inservibles. */
+function pantallaAceptarEnlace({ token, tipo }, correoAbierto = '') {
+  const invitacion = tipo === 'invite';
+  const textoBoton = invitacion ? 'Aceptar invitación' : 'Continuar';
+  const zonaAviso = h('div');
+  const btn = h('button', { class: 'btn primary block', type: 'button', id: 'btn-aceptar-enlace' }, textoBoton);
+  btn.addEventListener('click', async () => {
+    zonaAviso.replaceChildren();
+    botonCargando(btn, true);
+    let data, error;
+    try { ({ data, error } = await sb.auth.verifyOtp({ token_hash: token, type: tipo })); } catch (e) { error = e; }
+    botonCargando(btn, false);
+    if (error || !data || !data.session) {
+      // 4xx (menos 429): el enlace ya no sirve. Sin conexión, límite o fallo del servidor: se puede reintentar.
+      const gastado = !error || (error.status >= 400 && error.status < 500 && error.status !== 429);
+      if (!gastado) { zonaAviso.replaceChildren(aviso('error', traducirError(error))); return; }
+      borrarEnlaceDeLaBarra();
+      const desactivada = error && /banned/i.test(error.message || '');
+      pantallaLogin({ error: desactivada ? traducirError(error)
+        : 'El enlace ha caducado o ya se usó. Si ya creaste tu contraseña, inicia sesión; si no, pide otro a tu administrador.' });
+      return;
+    }
+    borrarEnlaceDeLaBarra();
+    if (invitacion) {
+      // Se recuerda por si cierra la app sin crear la contraseña.
+      lsSet('cap.claveInvitacionPendiente', data.session.user.id);
+      pantallaNuevaClave(true);
+    } else { enRecuperacion = true; irANuevaClave(); }
+  });
+  render(marcoAcceso(invitacion ? 'Te han invitado a Test CAP' : 'Crea tu contraseña',
+    invitacion ? 'Acepta la invitación y elige tu contraseña para empezar.' : 'Pulsa el botón y elige la contraseña con la que entrarás.',
+    correoAbierto ? aviso('info', `En este dispositivo está abierta la cuenta ${correoAbierto}. Si continúas, se cerrará aquí.`) : null,
+    h('div', { class: 'form' }, zonaAviso, btn),
+    h('p', { class: 'auth-alt small' }, 'El enlace sirve una sola vez. Si no lo esperabas, cierra esta página.')));
 }
 
 /** Nueva contraseña: tras un enlace de recuperación o, con `invitacion`, la primera vez que entra un invitado. */
@@ -1743,9 +1792,11 @@ function mostrarEnlace(titulo, explicacion, enlace) {
   document.body.append(capa);
 }
 
-async function pedirEnlace(email, nombre = '', nota = '') {
+async function pedirEnlace(email, nombre = '', nota = '', pendiente = false) {
   const r = await llamarAdmin({ accion: 'enlace', email, nombre, nota, redirectTo: redirectApp() });
-  if (r.tipo === 'invite') {
+  // Sin token_hash (función del servidor anterior a la spec 012) se usa el enlace antiguo.
+  if (r.token_hash) r.enlace = montarEnlaceAcceso(r.token_hash, r.tipo);
+  if (r.tipo === 'invite' || pendiente) {
     mostrarEnlace('Enlace de invitación', `Al abrirlo, ${email} creará su contraseña y entrará en la app. No se ha enviado ningún correo.`, r.enlace);
   } else {
     mostrarEnlace('Enlace para cambiar la contraseña', `${email} ya tiene cuenta. Con este enlace podrá poner una contraseña nueva. No se ha enviado ningún correo.`, r.enlace);
@@ -1884,7 +1935,7 @@ async function adminUsuarios(cont, { q = '', pagina = 0, invitar = false, admin 
     h('section', { class: 'card' }, lista)].filter(Boolean));
   if (vistaAdmins) { await listaAdmins(lista, recargar); return; }
 
-  let consulta = sb.from('perfiles').select('id, email, nombre, rol, activo, creado, ultimo_acceso, principal, invitado_por, revision', { count: 'exact' })
+  let consulta = sb.from('perfiles').select('id, email, nombre, rol, activo, creado, ultimo_acceso, principal, invitado_por, revision, alta_completada', { count: 'exact' })
     .order('creado', { ascending: false }).range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
   const limpio = q.replace(/[%,()*\\]/g, ' ').trim();
   if (limpio) consulta = consulta.or(`email.ilike.%${limpio}%,nombre.ilike.%${limpio}%`);
@@ -2061,6 +2112,8 @@ async function pintarTopeInvitados(zona) {
 function filaUsuario(u, { accesos, dispositivos, nombresAdmin, recargar }) {
   const yo = u.id === usuario.id;
   const acceso = accesos.get(u.id);
+  // Invitado que aún no ha creado su contraseña (spec 012): lo apunta la base de datos.
+  const pendiente = !!u.invitado_por && !u.alta_completada && u.activo;
   const sesiones = dispositivos.get(u.id) || [];
   const textoAcceso = u.rol === 'admin' ? 'Acceso completo (admin)'
     : !acceso ? 'Versión de prueba' : acceso.hasta ? `Acceso hasta ${fechaES(acceso.hasta)}` : 'Acceso sin caducidad';
@@ -2088,16 +2141,16 @@ function filaUsuario(u, { accesos, dispositivos, nombresAdmin, recargar }) {
       }],
     ]],
     ['Contraseña y sesión', [
-      ['Enviar recuperación de contraseña', async () => {
+      !pendiente && ['Enviar recuperación de contraseña', async () => {
         if (!(await confirmar(`¿Enviar a ${u.email} un enlace para cambiar la contraseña?`, 'Enviar'))) return;
         const captchaToken = await pedirCaptcha();
         if (!captchaToken) return;
         const { error } = await sb.auth.resetPasswordForEmail(u.email, { redirectTo: redirectApp(), captchaToken });
         toast(error ? traducirError(error) : 'Enlace enviado.');
       }],
-      !yo && u.activo && ['Copiar enlace de acceso', async () => {
+      !yo && u.activo && [pendiente ? 'Copiar enlace de invitación' : 'Copiar enlace de acceso', async () => {
         toast('Generando enlace…');
-        try { await pedirEnlace(u.email); } catch (err) { toast(traducirError(err), 7000); }
+        try { await pedirEnlace(u.email, '', '', pendiente); } catch (err) { toast(traducirError(err), 7000); }
       }],
       !yo && sesiones.length && ['Cerrar su sesión', async () => {
         if (!(await confirmar(`¿Cerrar la sesión de ${u.email}? Tendrá que volver a iniciar sesión (su cuenta sigue activa).`, 'Cerrar sesión'))) return;
@@ -2123,8 +2176,17 @@ function filaUsuario(u, { accesos, dispositivos, nombresAdmin, recargar }) {
     ]],
   ];
 
+  const reenviar = async e => {
+    const btn = e.currentTarget;
+    botonCargando(btn, true, 'Enviando…');
+    try { await llamarAdmin({ accion: 'reenviar', id: u.id, redirectTo: redirectApp() }); toast(`Invitación reenviada a ${u.email}.`); }
+    catch (err) { toast(traducirError(err), 7000); }
+    botonCargando(btn, false);
+  };
+
   const etiquetaEstado = !u.activo ? h('span', { class: 'pill pill-bad' }, 'Desactivado')
     : u.rol === 'admin' ? h('span', { class: 'pill pill-admin' }, u.principal ? 'Principal' : 'Admin')
+    : pendiente ? h('span', { class: 'pill pill-pendiente' }, 'Pendiente')
     : h('span', { class: 'pill ' + (acceso ? 'pill-ok' : '') }, acceso ? 'Activo' : 'Prueba');
   return filaPlegable({
     inicial: (u.nombre || u.email).slice(0, 1).toUpperCase(),
@@ -2137,6 +2199,7 @@ function filaUsuario(u, { accesos, dispositivos, nombresAdmin, recargar }) {
     : null,
   h('div', { class: 'user-tags' },
     h('span', { class: 'pill ' + (u.rol === 'admin' ? 'pill-admin' : '') }, u.principal ? 'Principal' : u.rol === 'admin' ? 'Admin' : 'Usuario'),
+    pendiente ? h('span', { class: 'pill pill-pendiente' }, 'Invitación pendiente') : null,
     u.revision === 'pendiente' && esPrincipal() ? h('span', { class: 'pill pill-bad' }, 'Sin revisar') : null,
     h('span', { class: 'pill ' + (u.activo ? 'pill-ok' : 'pill-bad') }, u.activo ? 'Activo' : 'Desactivado'),
     h('span', { class: 'pill ' + (u.rol === 'admin' || acceso ? 'pill-ok' : '') }, textoAcceso)),
@@ -2144,6 +2207,7 @@ function filaUsuario(u, { accesos, dispositivos, nombresAdmin, recargar }) {
     u.rol === 'admin' ? null : h('button', {
       class: 'btn sm primary', type: 'button', onclick: () => darAcceso(u, recargar),
     }, acceso ? 'Cambiar acceso' : 'Dar acceso'),
+    pendiente ? h('button', { class: 'btn sm', type: 'button', onclick: reenviar }, 'Reenviar invitación') : null,
     menuAcciones(grupos)));
 }
 
@@ -2486,7 +2550,7 @@ async function irANuevaClave() {
  * Tiene que ser igual a "ultima" de version.json; lo exige scripts/version.mjs en cada pull request.
  * Para obligar a todos a actualizar, pon también ese número en "minima".
  */
-const APP_VERSION = 20261229;
+const APP_VERSION = 20261230;
 
 /**
  * ¿El app.js publicado es ya más nuevo que el que está en marcha? Se lee su número, no la huella (ETag): GitHub Pages
@@ -2627,8 +2691,9 @@ async function init() {
   // Errores que vuelven en el enlace del correo (caducado, ya usado...)
   const params = new URLSearchParams(location.hash.slice(1));
   const errorEnlace = params.get('error_description');
-  enRecuperacion = params.get('type') === 'recovery';
-  const esInvitacion = params.get('type') === 'invite';
+  const enlaceAcceso = leerEnlaceAcceso();
+  enRecuperacion = !enlaceAcceso && params.get('type') === 'recovery';
+  const esInvitacion = !enlaceAcceso && params.get('type') === 'invite';
 
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'cap-auth' },
@@ -2640,6 +2705,11 @@ async function init() {
   });
 
   const { data } = await sb.auth.getSession();
+  if (enlaceAcceso) {
+    if (enlaceAcceso.valido) { pantallaAceptarEnlace(enlaceAcceso, data.session ? data.session.user.email : ''); return; }
+    borrarEnlaceDeLaBarra();
+    if (!data.session) { pantallaLogin({ error: 'El enlace está incompleto. Cópialo entero o pide otro a tu administrador.' }); return; }
+  }
   if (location.hash && /access_token|error/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
   if (enRecuperacion && data.session) { irANuevaClave(); return; }
   // El enlace de invitación ya inicia sesión: antes de entrar, el invitado crea su contraseña.
@@ -2651,3 +2721,5 @@ async function init() {
 }
 
 document.addEventListener('DOMContentLoaded', init);
+// Otro enlace abierto en esta misma pestaña solo cambia lo que va tras #: la página no se recarga sola.
+window.addEventListener('hashchange', () => { if (leerEnlaceAcceso()) location.reload(); });

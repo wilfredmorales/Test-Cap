@@ -300,6 +300,42 @@ begin
     reset role;
   end if;
 
+  -- ===== S84-S90 (migración 014): invitaciones pendientes =====
+  if not exists (select 1 from pg_attribute where attrelid = 'public.perfiles'::regclass and attname = 'alta_completada') then
+    det := det || ' [OMITIDAS S84-S90: falta la migración 014]';
+  else
+    -- Aceptar la invitación: Auth guarda una contraseña provisional y después confirma. Sigue pendiente.
+    update auth.users set email_confirmed_at = null, encrypted_password = '' where id in (inv, b);
+    update public.perfiles set alta_completada = null where id in (inv, b);
+    update public.perfiles set invitado_por = adm where id = b;
+    update auth.users set encrypted_password = 'provisional' where id = inv;
+    update auth.users set email_confirmed_at = now() where id = inv;
+    select count(*) into n from public.perfiles where id = inv and alta_completada is null;
+    if n = 1 then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S84 la contraseña provisional completa el alta]'; end if;
+    -- Un cambio de otra cosa tampoco la completa
+    update auth.users set raw_user_meta_data = '{"nombre":"Z"}' where id = inv;
+    select count(*) into n from public.perfiles where id = inv and alta_completada is null;
+    if n = 1 then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S85 otro cambio completa el alta]'; end if;
+    -- El invitado no puede marcársela
+    perform set_config('request.jwt.claims', json_build_object('sub', inv, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    begin update public.perfiles set alta_completada = now() where id = inv; ko := ko + 1; det := det || ' [FALLA S86 el invitado completa su alta a mano]'; exception when insufficient_privilege then ok := ok + 1; end;
+    -- El secundario ve la suya, no la ajena, y no la cambia
+    perform set_config('request.jwt.claims', json_build_object('sub', sec, 'role', 'authenticated')::text, true);
+    select count(*) into n from public.perfiles where id in (inv, b) and alta_completada is null;
+    if n = 1 then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S87 secundario ve ' || n || ' pendientes]'; end if;
+    begin update public.perfiles set alta_completada = now() where id = inv; ko := ko + 1; det := det || ' [FALLA S88 secundario completa el alta]'; exception when insufficient_privilege then ok := ok + 1; end;
+    reset role;
+    -- La persona crea su contraseña: completada, y solo la suya
+    update auth.users set encrypted_password = 'propia' where id = inv;
+    if (select alta_completada from public.perfiles where id = inv) is not null
+       and (select alta_completada from public.perfiles where id = b) is null then ok := ok + 1;
+    else ko := ko + 1; det := det || ' [FALLA S89 crear la contraseña no completa el alta]'; end if;
+    if not has_function_privilege('authenticated', 'privado.marcar_alta_completada()', 'execute')
+       and not has_function_privilege('anon', 'privado.marcar_alta_completada()', 'execute') then ok := ok + 1;
+    else ko := ko + 1; det := det || ' [FALLA S90 función del disparador ejecutable]'; end if;
+  end if;
+
   -- ===== Permisos por defecto (parche H5): una tabla nueva no debe quedar abierta =====
   create table public._prueba_permisos_por_defecto (x int);
   if has_table_privilege('anon', 'public._prueba_permisos_por_defecto', 'select') then
