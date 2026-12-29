@@ -336,6 +336,45 @@ begin
     else ko := ko + 1; det := det || ' [FALLA S90 función del disparador ejecutable]'; end if;
   end if;
 
+  -- ===== S91-S97 (migración 015): incidencias =====
+  if to_regclass('public.incidencias') is null then
+    det := det || ' [OMITIDAS S91-S97: falta la migración 015]';
+  else
+    declare r1 jsonb; r2 jsonb; r3 jsonb; r4 jsonb; begin
+      r1 := public.registrar_incidencia('prueba', 'servidor', 'fallo 500', null, null, 'inicio', 1, 'x', b);
+      r2 := public.registrar_incidencia('prueba', 'servidor', 'fallo 502', null, null, 'inicio', 1, 'x', b);
+      if r1->>'ticket' ~ ('^' || to_char(now() at time zone 'Europe/Madrid', 'YYYYMMDD') || '\d{4}(-\d+)?$')
+         and r1->>'ticket' = r2->>'ticket' and (r1->>'avisar')::boolean and not (r2->>'avisar')::boolean then ok := ok + 1;
+      else ko := ko + 1; det := det || ' [FALLA S91 tique, agrupado o aviso de grave]'; end if;
+      r1 := public.registrar_incidencia('prueba', 'enlace', 'caducado', null, null, 'login', 1, 'x', null);
+      r2 := public.registrar_incidencia('prueba', 'enlace', 'caducado', null, null, 'login', 1, 'x', null);
+      r3 := public.registrar_incidencia('prueba', 'enlace', 'caducado', null, null, 'login', 1, 'x', null);
+      r4 := public.registrar_incidencia('prueba', 'ayuda', 'hola', null, null, 'login', 1, 'x', null);
+      if not (r1->>'avisar')::boolean and not (r2->>'avisar')::boolean and (r3->>'avisar')::boolean
+         and (r4->>'avisar')::boolean and r4->>'ticket' <> r3->>'ticket' then ok := ok + 1;
+      else ko := ko + 1; det := det || ' [FALLA S92 leve a la tercera o tique repetido]'; end if;
+      for n in 1..14 loop perform public.registrar_incidencia('prueba', 'red', 'x', null, null, null, 1, 'x', null); end loop;
+      if not (public.registrar_incidencia('prueba', 'red', 'x', null, null, null, 1, 'x', null)->>'aceptada')::boolean then ok := ok + 1;
+      else ko := ko + 1; det := det || ' [FALLA S93 sin límite por conexión]'; end if;
+    end;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    set local role anon;
+    begin perform 1 from public.incidencias limit 1; ko := ko + 1; det := det || ' [FALLA S94 anon lee incidencias]'; exception when insufficient_privilege then ok := ok + 1; end;
+    reset role;
+    perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into n from public.incidencias;
+    if n = 0 then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S95 un usuario lee incidencias]'; end if;
+    begin perform public.registrar_incidencia('x', 'red', 'x', null, null, null, 1, 'x', null); ko := ko + 1; det := det || ' [FALLA S96 usuario llama a registrar_incidencia]'; exception when insufficient_privilege then ok := ok + 1; end;
+    reset role;
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+    set local role authenticated;
+    update public.incidencias set estado = 'resuelta' where user_id = b; get diagnostics n = row_count;
+    begin update public.incidencias set mensaje = 'y'; n := -1; exception when insufficient_privilege then null; end;
+    if n = 1 then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S97 el principal no resuelve o cambia de más: ' || n || ']'; end if;
+    reset role;
+  end if;
+
   -- ===== Permisos por defecto (parche H5): una tabla nueva no debe quedar abierta =====
   create table public._prueba_permisos_por_defecto (x int);
   if has_table_privilege('anon', 'public._prueba_permisos_por_defecto', 'select') then

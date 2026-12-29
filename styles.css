@@ -613,3 +613,8 @@ body:is([data-vista="inicio"], [data-vista="tests"], [data-vista="progreso"], [d
 .tipo-ilustracion { display: block; width: 100%; max-width: 150px; }
 .tipo-ilustracion svg { display: block; width: 100%; height: auto; }
 .tipo[aria-pressed="false"] .tipo-ilustracion { filter: saturate(.85); }
+
+/* Incidencias (spec 013) */
+.inc-dato { overflow-wrap: anywhere; white-space: pre-wrap; margin: 0 0 6px; }
+.modal-card textarea { width: 100%; box-sizing: border-box; padding: 12px; border: 0; background: transparent; color: inherit; font: inherit; resize: vertical; }
+.modal-card textarea:focus { outline: none; }
