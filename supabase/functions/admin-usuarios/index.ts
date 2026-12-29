@@ -76,9 +76,10 @@ Deno.serve(async (req) => {
   // Tras crear la cuenta por invitación: quién invitó y, si fue un secundario, pendiente de revisión del principal.
   const marcarAlta = async (uid: string | undefined, nota: string) => {
     if (!uid) return;
-    await servicio.from("perfiles").update({
+    const { error } = await servicio.from("perfiles").update({
       invitado_por: yo, revision: esPrincipal ? "revisada" : "pendiente", nota_alta: nota || null,
     }).eq("id", uid);
+    if (error) throw error; // sin esto, el alta de un secundario quedaría como "revisada" sin que nadie la mirase
   };
 
   let body: Record<string, unknown>;
@@ -162,10 +163,13 @@ Deno.serve(async (req) => {
           ? await servicio.auth.admin.generateLink({ type: "invite", email, options: { data: { nombre }, redirectTo } })
           : await servicio.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo } });
         if (error) return respuesta(400, { error: error.message });
+        // `enlace` gasta el token con solo abrirlo (WhatsApp lo abre para la vista previa): lo usan solo las versiones
+        // anteriores de la app. La nueva monta el suyo con `token_hash` y lo gasta al pulsar un botón (spec 012).
         const enlace = data?.properties?.action_link;
+        const token_hash = data?.properties?.hashed_token;
         if (!enlace) return errorInterno(new Error("generateLink sin action_link"));
         if (tipo === "invite") await marcarAlta(data?.user?.id, nota);
-        return respuesta(200, { ok: true, tipo, enlace });
+        return respuesta(200, { ok: true, tipo, enlace, token_hash });
       }
       case "invitar": {
         const email = String(body.email ?? "").trim().toLowerCase();
@@ -173,12 +177,42 @@ Deno.serve(async (req) => {
         const nombre = String(body.nombre ?? "").slice(0, 80);
         const redirectTo = typeof body.redirectTo === "string" ? body.redirectTo : undefined;
         const nota = String(body.nota ?? "").slice(0, 300);
+        // Con una cuenta sin confirmar, Supabase repetiría la invitación sin dar error y marcarAlta() se la quitaría
+        // a quien la invitó. Para repetirla está "reenviar", que comprueba de quién es.
+        const { data: existe, error: errExiste } = await servicio.from("perfiles").select("id").eq("email", email).maybeSingle();
+        if (errExiste) return errorInterno(errExiste);
+        if (existe) {
+          return respuesta(400, { error: (await gestiono(existe.id))
+            ? "Ese correo ya tiene cuenta. Búscalo en la lista: si está pendiente, usa \"Reenviar invitación\"."
+            : "Ese correo ya tiene cuenta y no la gestionas tú" });
+        }
         if (!esPrincipal && (await invitadosEnPrueba()) >= TOPE_EN_PRUEBA) {
           return respuesta(400, { error: `Tienes ${TOPE_EN_PRUEBA} invitados en versión de prueba. Dales acceso o desactiva alguno antes de invitar a más.` });
         }
         const { data: inv, error } = await servicio.auth.admin.inviteUserByEmail(email, { data: { nombre }, redirectTo });
         if (error) return respuesta(400, { error: error.message });
         await marcarAlta(inv?.user?.id, nota);
+        return respuesta(200, { ok: true });
+      }
+      case "reenviar": {
+        // Repite por correo una invitación pendiente (spec 012). El correo sale de la base de datos, no de la petición.
+        if (!UUID.test(id)) return respuesta(400, { error: "Usuario no válido" });
+        if (!(await gestiono(id))) return respuesta(403, { error: "No gestionas a ese usuario" });
+        const { data: u, error: e1 } = await servicio.from("perfiles")
+          .select("activo, invitado_por, alta_completada").eq("id", id).maybeSingle();
+        if (e1) return errorInterno(e1);
+        if (!u) return respuesta(400, { error: "Ese usuario ya no existe" });
+        if (!u.activo) return respuesta(400, { error: "Esa cuenta está desactivada" });
+        if (!u.invitado_por || u.alta_completada) return respuesta(400, { error: "Ese usuario no tiene una invitación pendiente" });
+        const { data: cuenta, error: e2 } = await servicio.auth.admin.getUserById(id);
+        if (e2 || !cuenta?.user?.email) return errorInterno(e2 ?? new Error("cuenta sin correo"));
+        const redirectTo = typeof body.redirectTo === "string" ? body.redirectTo : undefined;
+        // Si el enlace se abrió pero no creó su contraseña, la cuenta está confirmada y Supabase no deja invitarla otra vez:
+        // se le manda el correo de cambio de contraseña, que sirve igual para crearla.
+        const { error } = cuenta.user.email_confirmed_at
+          ? await servicio.auth.resetPasswordForEmail(cuenta.user.email, { redirectTo })
+          : await servicio.auth.admin.inviteUserByEmail(cuenta.user.email, { redirectTo });
+        if (error) return respuesta(400, { error: error.message });
         return respuesta(200, { ok: true });
       }
       default:

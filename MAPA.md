@@ -31,6 +31,8 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
 | Estilo "edición vibrante" (paleta y colores por componente) | `styles.css` | bloque final "Edición vibrante" |
 | Barra inferior (Inicio, Tests, Progreso, Mi cuenta) | `app.js` + `styles.css` | `pintarBarraInferior()`, variable `vista` en `render()`; estilos → "Diseño de la propuesta" |
 | Invitar usuarios (formulario, tope de invitados) | `app.js` | administración → `formularioInvitar()`, `pintarTopeInvitados()` |
+| Página que se abre con un enlace de invitación o de contraseña | `app.js` + `docs/correos/plantillas.md` | pantallas de acceso → `leerEnlaceAcceso()`, `montarEnlaceAcceso()`, `pantallaAceptarEnlace()` |
+| Invitación pendiente y reenviarla | `app.js` + `supabase/functions/admin-usuarios` (acción `reenviar`) + `supabase/migrations/…014_alta_completada.sql` | administración → `filaUsuario()` |
 | Acciones de administrador en el servidor | `supabase/functions/admin-usuarios/index.ts` | — |
 | Publicar una versión del banco | `supabase/functions/publicar-banco` + `app.js` → `adminBanco()` | — |
 | Permisos de la base de datos (RLS, RPC) | `supabase/migrations/` (nueva migración + su `_down`) | probar con `supabase/tests/seguridad_rls.sql` |

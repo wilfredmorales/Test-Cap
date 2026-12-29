@@ -8,6 +8,8 @@ Dónde: **Supabase → Authentication → Emails → Templates**. Para cada plan
 Reglas para no romperlas:
 - No cambies nada entre `{{` y `}}`: es lo que Supabase sustituye por el enlace o el código.
 - Sin imágenes ni enlaces de seguimiento: Gmail los marca como spam más a menudo.
+- **Invite user** y **Reset password** llevan a la página de Test CAP con un botón (spec 012): así los antivirus de
+  correo no gastan el enlace al abrirlo. **No las pegues hasta que la app con la versión 20261230 esté publicada.**
 - Después de guardar, prueba cada una (registro, recuperar contraseña, invitar) y mira que llegue
   a la bandeja de entrada y no a spam.
 
@@ -43,10 +45,10 @@ Reglas para no romperlas:
   <p>Te han invitado a Test CAP, la app para preparar el examen CAP de mercancías y viajeros.
      Pulsa el botón y <strong>crea tu contraseña</strong> para empezar:</p>
   <p style="margin:28px 0">
-    <a href="{{ .ConfirmationURL }}" style="background:#0f2347;color:#ffffff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">Aceptar la invitación</a>
+    <a href="https://wilfredmorales.github.io/Test-Cap/#token_hash={{ .TokenHash }}&type=invite" style="background:#0f2347;color:#ffffff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">Aceptar la invitación</a>
   </p>
   <p style="font-size:13px;color:#5b6475">El enlace sirve una sola vez y caduca. Si caduca, pide otra invitación.<br>
-     Si el botón no funciona, copia este enlace en el navegador:<br>{{ .ConfirmationURL }}</p>
+     Si el botón no funciona, copia este enlace en el navegador:<br>https://wilfredmorales.github.io/Test-Cap/#token_hash={{ .TokenHash }}&type=invite</p>
   <p style="font-size:13px;color:#5b6475">Si no esperabas esta invitación, ignora este correo.</p>
   <p style="font-size:12px;color:#8a93a3">Test CAP · testcap.app.sup@gmail.com</p>
 </div>
@@ -63,10 +65,10 @@ Reglas para no romperlas:
   <p>Hemos recibido una petición para cambiar la contraseña de la cuenta <strong>{{ .Email }}</strong>.
      Pulsa el botón para elegir una nueva:</p>
   <p style="margin:28px 0">
-    <a href="{{ .ConfirmationURL }}" style="background:#0f2347;color:#ffffff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">Cambiar mi contraseña</a>
+    <a href="https://wilfredmorales.github.io/Test-Cap/#token_hash={{ .TokenHash }}&type=recovery" style="background:#0f2347;color:#ffffff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">Cambiar mi contraseña</a>
   </p>
   <p style="font-size:13px;color:#5b6475">El enlace sirve una sola vez y caduca.<br>
-     Si el botón no funciona, copia este enlace en el navegador:<br>{{ .ConfirmationURL }}</p>
+     Si el botón no funciona, copia este enlace en el navegador:<br>https://wilfredmorales.github.io/Test-Cap/#token_hash={{ .TokenHash }}&type=recovery</p>
   <p style="font-size:13px;color:#5b6475"><strong>Si no lo has pedido tú, ignora este correo</strong>: tu contraseña no cambia.</p>
   <p style="font-size:12px;color:#8a93a3">Test CAP · testcap.app.sup@gmail.com</p>
 </div>

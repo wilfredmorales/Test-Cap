@@ -586,6 +586,7 @@ body:is([data-vista="inicio"], [data-vista="tests"], [data-vista="progreso"], [d
 .test-nav .btn.danger { background: linear-gradient(135deg, #f43f5e, #e11d48); border-color: transparent; color: #fff; }
 
 /* historial */
+.pill-pendiente { background: rgba(245, 158, 11, .2); color: #fcd34d; }
 .pill-test { font-weight: 700; }
 .pill-mercancias { background: rgba(59, 130, 246, .2); color: #93c5fd; }
 .pill-viajeros { background: rgba(245, 158, 11, .2); color: #fcd34d; }
