@@ -266,6 +266,40 @@ begin
   else ko := ko + 1; det := det || ' [FALLA S72 principal no ve o no revisa]'; end if;
   reset role;
 
+  -- ===== S79-S83 (migración 013): conectados por actividad real =====
+  if (select provolatile from pg_proc where oid = 'public.mi_estado()'::regprocedure) <> 'v' then
+    det := det || ' [OMITIDAS S79-S83: falta la migración 013]';
+  else
+    -- Sesión renovada hace 50 min y última actividad hace 50 min: desconectado
+    update auth.sessions set created_at = now() - interval '50 minutes', updated_at = now() - interval '50 minutes' where id = s5;
+    update public.perfiles set ultimo_acceso = now() - interval '50 minutes' where id in (inv, b);
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+    set local role authenticated;
+    select conectados into n from public.resumen_admins() where admin_id = sec;
+    if n = 0 then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S79 inactivo sale conectado]'; end if;
+    -- Con una sesión que no es suya no apunta actividad
+    perform set_config('request.jwt.claims', json_build_object('sub', inv, 'role', 'authenticated', 'session_id', s6)::text, true);
+    perform public.mi_estado();
+    select count(*) into n from public.perfiles where id = inv and ultimo_acceso > now() - interval '15 minutes';
+    if n = 0 then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S80 apunta actividad sin sesión propia]'; end if;
+    -- Con la suya, sí, y sale conectado aunque la sesión no se haya renovado
+    perform set_config('request.jwt.claims', json_build_object('sub', inv, 'role', 'authenticated', 'session_id', s5)::text, true);
+    perform public.mi_estado();
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+    select conectados into n from public.resumen_admins() where admin_id = sec;
+    if n = 1 then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S81 activo no sale conectado]'; end if;
+    select count(*) into n from public.perfiles where id = b and ultimo_acceso > now() - interval '15 minutes';
+    if n = 0 then ok := ok + 1; else ko := ko + 1; det := det || ' [FALLA S82 toca la actividad de otro]'; end if;
+    reset role;
+    -- Usuario sin "invitado por": cuenta como directo del principal que mira
+    update public.perfiles set invitado_por = null where id = b;
+    set local role authenticated;
+    select count(*) into n from public.perfiles where rol = 'usuario' and (invitado_por is null or invitado_por = adm);
+    if n = (select usuarios from public.resumen_admins() where admin_id = adm) then ok := ok + 1;
+    else ko := ko + 1; det := det || ' [FALLA S83 directos mal contados]'; end if;
+    reset role;
+  end if;
+
   -- ===== Permisos por defecto (parche H5): una tabla nueva no debe quedar abierta =====
   create table public._prueba_permisos_por_defecto (x int);
   if has_table_privilege('anon', 'public._prueba_permisos_por_defecto', 'select') then
