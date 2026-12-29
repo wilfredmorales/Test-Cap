@@ -20,6 +20,7 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
 | Captcha | `app.js` | captcha → `pedirCaptcha()` (+ `TURNSTILE_SITEKEY`) |
 | Verificación en dos pasos | `app.js` | verificación en dos pasos (TOTP) → `seccionMfa()`, `activarMfa()` |
 | Límite de dispositivos / expulsar sesión | `app.js` + `supabase/migrations/…010_limite_dispositivos.sql` y `…012_mi_estado.sql` | la cuenta sigue existiendo y activa → `comprobarCuentaViva()`, `motivoDeSalida()`, `expulsar()` |
+| Quién sale como "conectado" (última actividad) | `supabase/migrations/…013_conectados_reales.sql` + `app.js` | `mi_estado()` la apunta y `resumen_admins()` la cuenta; administración → `listaAdmins()`, `filaUsuario()` |
 | Banco de preguntas (descarga, actualización) | `app.js` | banco de preguntas → `sincronizarBanco()`, `compararBancos()` |
 | Importar el ZIP oficial de .txt | `app.js` | importar el ZIP oficial → `leerZip()`, `parseTxt()` |
 | Historial y resultados guardados | `app.js` | historial / resultados en el servidor → `pantallaHistorial()`, `vaciarCola()` |
@@ -41,7 +42,7 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
 
 ## Inventario (automático, no editar a mano)
 <!-- AUTO:INICIO -->
-- **app.js** (2646 líneas) ⚠️ grande, valorar dividir
+- **app.js** (2654 líneas) ⚠️ grande, valorar dividir
   - 📁 configuración
     - `esAdmin()` — función · ← usada por `cerrarSesion()`, `esPrincipal()`, `nombreRol()`, `pantallaAdmin()`, `pantallaPerfil()`, `pintarCabecera()`, `seccionMfa()`
     - `esPrincipal()` — función · ← usada por `adminResumen()`, `adminUsuarios()`, `filaUsuario()`, `formularioInvitar()`, `nombreRol()`, `pantallaAdmin()`, `pestanasAdmin()`, `seccionMfa()`
@@ -189,6 +190,7 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
     - `recargar()` — función · ← usada por `adminUsuarios()`
     - `filaPlegable()` — función · ← usada por `filaUsuario()`, `listaAdmins()`
     - `listaAdmins()` — función · 🗄️ RPC `resumen_admins` · ← usada por `adminUsuarios()`
+    - `sumar()` — función · ← usada por `listaAdmins()`
     - `plural()` — función · ← usada por `listaAdmins()`
     - `accion()` — función · ← usada por `listaAdmins()`
     - `dato()` — función · ← usada por `listaAdmins()`
@@ -199,7 +201,7 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
     - `dispositivosDe()` — función · 🗄️ RPC `dispositivos_de` · ← usada por `adminUsuarios()`
     - `nombresDeAdmins()` — función · 🗄️ tabla `perfiles` · ← usada por `adminUsuarios()`
     - `pintarTopeInvitados()` — función · 🗄️ tabla `perfiles` · ← usada por `adminUsuarios()`
-    - `filaUsuario()` — función · ⚠️ 84 líneas · 🗄️ RPC `cerrar_dispositivos_de`, tabla `compras` · ← usada por `adminUsuarios()`
+    - `filaUsuario()` — función · ⚠️ 88 líneas · 🗄️ RPC `cerrar_dispositivos_de`, tabla `compras` · ← usada por `adminUsuarios()`
     - `accion()` — función · ← usada por `filaUsuario()`
     - `menuAcciones()` — función · ← usada por `filaUsuario()`, `listaAdmins()`
   - 📁 pestaña Altas nuevas (solo principal)
@@ -360,7 +362,13 @@ Tests del CAP de mercancías y viajeros (web/PWA y APK con Capacitor). Todo el c
 - **supabase/migrations/20261225170000_012_mi_estado.sql** (15 líneas)
     - SQL function `public.mi_estado`
 - **supabase/migrations/20261225170000_012_mi_estado_down.sql** (3 líneas)
-- **supabase/tests/seguridad_rls.sql** (277 líneas)
+- **supabase/migrations/20261229130000_013_conectados_reales.sql** (60 líneas)
+    - SQL function `public.mi_estado`
+    - SQL function `public.resumen_admins`
+- **supabase/migrations/20261229130000_013_conectados_reales_down.sql** (39 líneas)
+    - SQL function `public.mi_estado`
+    - SQL function `public.resumen_admins`
+- **supabase/tests/seguridad_rls.sql** (311 líneas)
     - SQL table `public._prueba_permisos_por_defecto`
 - **sw.js** (8 líneas)
 
@@ -493,48 +501,49 @@ flowchart LR
     app_js_recargar_1866["recargar()"]
     app_js_filaPlegable_1922["filaPlegable()"]
     app_js_listaAdmins_1947["listaAdmins()"]
-    app_js_plural_1952["plural()"]
-    app_js_accion_1953["accion()"]
-    app_js_dato_1960["dato()"]
-    app_js_formularioInvitar_1990["formularioInvitar()"]
-    app_js_leer_1995["leer()"]
-    app_js_limpiar_1996["limpiar()"]
-    app_js_campoInv_2006["campoInv()"]
-    app_js_dispositivosDe_2033["dispositivosDe()"]
-    app_js_nombresDeAdmins_2042["nombresDeAdmins()"]
-    app_js_pintarTopeInvitados_2048["pintarTopeInvitados()"]
-    app_js_filaUsuario_2057["filaUsuario()"]
-    app_js_accion_2067["accion()"]
-    app_js_menuAcciones_2143["menuAcciones()"]
-    app_js_adminAltas_2164["adminAltas()"]
-    app_js_recargar_2177["recargar()"]
-    app_js_adminAdmins_2230["adminAdmins()"]
-    app_js_num_2234["num()"]
-    app_js_adminResultados_2250["adminResultados()"]
-    app_js_adminBanco_2261["adminBanco()"]
-    app_js_mostrarCandidato_2275["mostrarCandidato()"]
-    app_js_fila_2279["fila()"]
-    app_js_cargarVersiones_2311["cargarVersiones()"]
-    app_js_darAcceso_2374["darAcceso()"]
-    app_js_cerrar_2381["cerrar()"]
-    app_js_pedirNota_2410["pedirNota()"]
-    app_js_cerrar_2413["cerrar()"]
-    app_js_pedirTexto_2427["pedirTexto()"]
-    app_js_cerrar_2430["cerrar()"]
-    app_js_resumirNavegador_2444["resumirNavegador()"]
-    app_js_errorFatal_2462["errorFatal()"]
-    app_js_irANuevaClave_2468["irANuevaClave()"]
-    app_js_hayVersionNueva_2487["hayVersionNueva()"]
-    app_js_actualizarApp_2494["actualizarApp()"]
-    app_js_buildApk_2500["buildApk()"]
-    app_js_comprobarVersion_2507["comprobarVersion()"]
-    app_js_avisoVersion_2521["avisoVersion()"]
-    app_js_responde_2551["responde()"]
-    app_js_respondeLaWeb_2559["respondeLaWeb()"]
-    app_js_respondeAlguien_2565["respondeAlguien()"]
-    app_js_comprobarRed_2574["comprobarRed()"]
-    app_js_pintarConexion_2591["pintarConexion()"]
-    app_js_init_2606["init()"]
+    app_js_sumar_1953["sumar()"]
+    app_js_plural_1956["plural()"]
+    app_js_accion_1957["accion()"]
+    app_js_dato_1964["dato()"]
+    app_js_formularioInvitar_1994["formularioInvitar()"]
+    app_js_leer_1999["leer()"]
+    app_js_limpiar_2000["limpiar()"]
+    app_js_campoInv_2010["campoInv()"]
+    app_js_dispositivosDe_2037["dispositivosDe()"]
+    app_js_nombresDeAdmins_2046["nombresDeAdmins()"]
+    app_js_pintarTopeInvitados_2052["pintarTopeInvitados()"]
+    app_js_filaUsuario_2061["filaUsuario()"]
+    app_js_accion_2075["accion()"]
+    app_js_menuAcciones_2151["menuAcciones()"]
+    app_js_adminAltas_2172["adminAltas()"]
+    app_js_recargar_2185["recargar()"]
+    app_js_adminAdmins_2238["adminAdmins()"]
+    app_js_num_2242["num()"]
+    app_js_adminResultados_2258["adminResultados()"]
+    app_js_adminBanco_2269["adminBanco()"]
+    app_js_mostrarCandidato_2283["mostrarCandidato()"]
+    app_js_fila_2287["fila()"]
+    app_js_cargarVersiones_2319["cargarVersiones()"]
+    app_js_darAcceso_2382["darAcceso()"]
+    app_js_cerrar_2389["cerrar()"]
+    app_js_pedirNota_2418["pedirNota()"]
+    app_js_cerrar_2421["cerrar()"]
+    app_js_pedirTexto_2435["pedirTexto()"]
+    app_js_cerrar_2438["cerrar()"]
+    app_js_resumirNavegador_2452["resumirNavegador()"]
+    app_js_errorFatal_2470["errorFatal()"]
+    app_js_irANuevaClave_2476["irANuevaClave()"]
+    app_js_hayVersionNueva_2495["hayVersionNueva()"]
+    app_js_actualizarApp_2502["actualizarApp()"]
+    app_js_buildApk_2508["buildApk()"]
+    app_js_comprobarVersion_2515["comprobarVersion()"]
+    app_js_avisoVersion_2529["avisoVersion()"]
+    app_js_responde_2559["responde()"]
+    app_js_respondeLaWeb_2567["respondeLaWeb()"]
+    app_js_respondeAlguien_2573["respondeAlguien()"]
+    app_js_comprobarRed_2582["comprobarRed()"]
+    app_js_pintarConexion_2599["pintarConexion()"]
+    app_js_init_2614["init()"]
   end
   subgraph supabase_functions_admin_usuarios_index_ts["supabase/functions/admin-usuarios/index.ts"]
     supabase_functions_admin_usuarios_index_ts_respuesta_14["respuesta()"]
@@ -550,14 +559,14 @@ flowchart LR
   app_js_LS_prefs_261 --> app_js_clave_254
   app_js_LS_session_262 --> app_js_clave_254
   app_js_LS_stats_261 --> app_js_clave_254
-  app_js_accion_1953 --> app_js_confirmar_186
-  app_js_accion_1953 --> app_js_llamarAdmin_1768
-  app_js_accion_1953 --> app_js_toast_177
-  app_js_accion_1953 --> app_js_traducirError_483
-  app_js_accion_2067 --> app_js_confirmar_186
-  app_js_accion_2067 --> app_js_llamarAdmin_1768
-  app_js_accion_2067 --> app_js_toast_177
-  app_js_accion_2067 --> app_js_traducirError_483
+  app_js_accion_1957 --> app_js_confirmar_186
+  app_js_accion_1957 --> app_js_llamarAdmin_1768
+  app_js_accion_1957 --> app_js_toast_177
+  app_js_accion_1957 --> app_js_traducirError_483
+  app_js_accion_2075 --> app_js_confirmar_186
+  app_js_accion_2075 --> app_js_llamarAdmin_1768
+  app_js_accion_2075 --> app_js_toast_177
+  app_js_accion_2075 --> app_js_traducirError_483
   app_js_activarMfa_667 --> app_js_aviso_766
   app_js_activarMfa_667 --> app_js_botonCargando_768
   app_js_activarMfa_667 --> app_js_campo_732
@@ -566,33 +575,33 @@ flowchart LR
   app_js_activarMfa_667 --> app_js_seccionMfa_630
   app_js_activarMfa_667 --> app_js_toast_177
   app_js_activarMfa_667 --> app_js_traducirError_483
-  app_js_adminAdmins_2230 --> app_js_aviso_766
-  app_js_adminAdmins_2230 --> app_js_h_66
-  app_js_adminAdmins_2230 --> app_js_num_2234
-  app_js_adminAdmins_2230 --> app_js_traducirError_483
-  app_js_adminAltas_2164 --> app_js_accesosVigentes_1771
-  app_js_adminAltas_2164 --> app_js_aviso_766
-  app_js_adminAltas_2164 --> app_js_confirmar_186
-  app_js_adminAltas_2164 --> app_js_fechaES_279
-  app_js_adminAltas_2164 --> app_js_h_66
-  app_js_adminAltas_2164 --> app_js_llamarAdmin_1768
-  app_js_adminAltas_2164 --> app_js_pedirNota_2410
-  app_js_adminAltas_2164 --> app_js_recargar_2177
-  app_js_adminAltas_2164 --> app_js_toast_177
-  app_js_adminAltas_2164 --> app_js_traducirError_483
-  app_js_adminBanco_2261 --> app_js_aviso_766
-  app_js_adminBanco_2261 --> app_js_botonCargando_768
-  app_js_adminBanco_2261 --> app_js_cargarVersiones_2311
-  app_js_adminBanco_2261 --> app_js_fechaES_279
-  app_js_adminBanco_2261 --> app_js_h_66
-  app_js_adminBanco_2261 --> app_js_leerZip_451
-  app_js_adminBanco_2261 --> app_js_mostrarCandidato_2275
-  app_js_adminBanco_2261 --> app_js_sincronizarBanco_330
-  app_js_adminBanco_2261 --> app_js_toast_177
-  app_js_adminResultados_2250 --> app_js_aviso_766
-  app_js_adminResultados_2250 --> app_js_h_66
-  app_js_adminResultados_2250 --> app_js_tablaResultados_1583
-  app_js_adminResultados_2250 --> app_js_traducirError_483
+  app_js_adminAdmins_2238 --> app_js_aviso_766
+  app_js_adminAdmins_2238 --> app_js_h_66
+  app_js_adminAdmins_2238 --> app_js_num_2242
+  app_js_adminAdmins_2238 --> app_js_traducirError_483
+  app_js_adminAltas_2172 --> app_js_accesosVigentes_1771
+  app_js_adminAltas_2172 --> app_js_aviso_766
+  app_js_adminAltas_2172 --> app_js_confirmar_186
+  app_js_adminAltas_2172 --> app_js_fechaES_279
+  app_js_adminAltas_2172 --> app_js_h_66
+  app_js_adminAltas_2172 --> app_js_llamarAdmin_1768
+  app_js_adminAltas_2172 --> app_js_pedirNota_2418
+  app_js_adminAltas_2172 --> app_js_recargar_2185
+  app_js_adminAltas_2172 --> app_js_toast_177
+  app_js_adminAltas_2172 --> app_js_traducirError_483
+  app_js_adminBanco_2269 --> app_js_aviso_766
+  app_js_adminBanco_2269 --> app_js_botonCargando_768
+  app_js_adminBanco_2269 --> app_js_cargarVersiones_2319
+  app_js_adminBanco_2269 --> app_js_fechaES_279
+  app_js_adminBanco_2269 --> app_js_h_66
+  app_js_adminBanco_2269 --> app_js_leerZip_451
+  app_js_adminBanco_2269 --> app_js_mostrarCandidato_2283
+  app_js_adminBanco_2269 --> app_js_sincronizarBanco_330
+  app_js_adminBanco_2269 --> app_js_toast_177
+  app_js_adminResultados_2258 --> app_js_aviso_766
+  app_js_adminResultados_2258 --> app_js_h_66
+  app_js_adminResultados_2258 --> app_js_tablaResultados_1583
+  app_js_adminResultados_2258 --> app_js_traducirError_483
   app_js_adminResumen_1839 --> app_js_aviso_766
   app_js_adminResumen_1839 --> app_js_esPrincipal_39
   app_js_adminResumen_1839 --> app_js_fmt_273
@@ -601,14 +610,14 @@ flowchart LR
   app_js_adminResumen_1839 --> app_js_traducirError_483
   app_js_adminUsuarios_1864 --> app_js_accesosVigentes_1771
   app_js_adminUsuarios_1864 --> app_js_aviso_766
-  app_js_adminUsuarios_1864 --> app_js_dispositivosDe_2033
+  app_js_adminUsuarios_1864 --> app_js_dispositivosDe_2037
   app_js_adminUsuarios_1864 --> app_js_esPrincipal_39
-  app_js_adminUsuarios_1864 --> app_js_filaUsuario_2057
-  app_js_adminUsuarios_1864 --> app_js_formularioInvitar_1990
+  app_js_adminUsuarios_1864 --> app_js_filaUsuario_2061
+  app_js_adminUsuarios_1864 --> app_js_formularioInvitar_1994
   app_js_adminUsuarios_1864 --> app_js_h_66
   app_js_adminUsuarios_1864 --> app_js_listaAdmins_1947
-  app_js_adminUsuarios_1864 --> app_js_nombresDeAdmins_2042
-  app_js_adminUsuarios_1864 --> app_js_pintarTopeInvitados_2048
+  app_js_adminUsuarios_1864 --> app_js_nombresDeAdmins_2046
+  app_js_adminUsuarios_1864 --> app_js_pintarTopeInvitados_2052
   app_js_adminUsuarios_1864 --> app_js_recargar_1866
   app_js_adminUsuarios_1864 --> app_js_traducirError_483
   app_js_aplicarBanco_396 --> app_js_compararBancos_375
@@ -618,24 +627,24 @@ flowchart LR
   app_js_arrancarTimer_1397 --> app_js_tick_1401
   app_js_avisoOrigen_1126 --> app_js_fechaES_279
   app_js_avisoOrigen_1126 --> app_js_h_66
-  app_js_avisoVersion_2521 --> app_js_actualizarApp_2494
-  app_js_avisoVersion_2521 --> app_js_h_66
+  app_js_avisoVersion_2529 --> app_js_actualizarApp_2502
+  app_js_avisoVersion_2529 --> app_js_h_66
   app_js_aviso_766 --> app_js_h_66
-  app_js_campoInv_2006 --> app_js_h_66
+  app_js_campoInv_2010 --> app_js_h_66
   app_js_campo_732 --> app_js_h_66
   app_js_campo_732 --> app_js_icono_102
   app_js_cargarPerfil_510 --> app_js_LS_perfil_262
   app_js_cargarPerfil_510 --> app_js_lsGet_255
   app_js_cargarPerfil_510 --> app_js_lsSet_258
   app_js_cargarTurnstile_204 --> app_js_fallo_208
-  app_js_cargarVersiones_2311 --> app_js_adminBanco_2261
-  app_js_cargarVersiones_2311 --> app_js_aviso_766
-  app_js_cargarVersiones_2311 --> app_js_confirmar_186
-  app_js_cargarVersiones_2311 --> app_js_fechaES_279
-  app_js_cargarVersiones_2311 --> app_js_h_66
-  app_js_cargarVersiones_2311 --> app_js_sincronizarBanco_330
-  app_js_cargarVersiones_2311 --> app_js_toast_177
-  app_js_cargarVersiones_2311 --> app_js_traducirError_483
+  app_js_cargarVersiones_2319 --> app_js_adminBanco_2269
+  app_js_cargarVersiones_2319 --> app_js_aviso_766
+  app_js_cargarVersiones_2319 --> app_js_confirmar_186
+  app_js_cargarVersiones_2319 --> app_js_fechaES_279
+  app_js_cargarVersiones_2319 --> app_js_h_66
+  app_js_cargarVersiones_2319 --> app_js_sincronizarBanco_330
+  app_js_cargarVersiones_2319 --> app_js_toast_177
+  app_js_cargarVersiones_2319 --> app_js_traducirError_483
   app_js_cerrarSesion_569 --> app_js_esAdmin_38
   app_js_cerrarSesion_569 --> app_js_pantallaLogin_781
   app_js_cerrarSesion_569 --> app_js_pararTimer_1396
@@ -644,26 +653,26 @@ flowchart LR
   app_js_comprobarCuentaViva_950 --> app_js_motivoDeSalida_966
   app_js_comprobarCuentaViva_950 --> app_js_pantallaInicio_1200
   app_js_comprobarCuentaViva_950 --> app_js_sincronizarBanco_330
-  app_js_comprobarRed_2574 --> app_js_comprobarCuentaViva_950
-  app_js_comprobarRed_2574 --> app_js_comprobarVersion_2507
-  app_js_comprobarRed_2574 --> app_js_pintarConexion_2591
-  app_js_comprobarRed_2574 --> app_js_respondeAlguien_2565
-  app_js_comprobarRed_2574 --> app_js_respondeLaWeb_2559
-  app_js_comprobarRed_2574 --> app_js_vaciarCola_1108
-  app_js_comprobarVersion_2507 --> app_js_avisoVersion_2521
-  app_js_comprobarVersion_2507 --> app_js_buildApk_2500
-  app_js_comprobarVersion_2507 --> app_js_hayVersionNueva_2487
+  app_js_comprobarRed_2582 --> app_js_comprobarCuentaViva_950
+  app_js_comprobarRed_2582 --> app_js_comprobarVersion_2515
+  app_js_comprobarRed_2582 --> app_js_pintarConexion_2599
+  app_js_comprobarRed_2582 --> app_js_respondeAlguien_2573
+  app_js_comprobarRed_2582 --> app_js_respondeLaWeb_2567
+  app_js_comprobarRed_2582 --> app_js_vaciarCola_1108
+  app_js_comprobarVersion_2515 --> app_js_avisoVersion_2529
+  app_js_comprobarVersion_2515 --> app_js_buildApk_2508
+  app_js_comprobarVersion_2515 --> app_js_hayVersionNueva_2495
   app_js_confirmarTerminar_1491 --> app_js_confirmar_186
   app_js_confirmarTerminar_1491 --> app_js_terminarTest_1510
   app_js_confirmar_186 --> app_js_cerrar_188
   app_js_confirmar_186 --> app_js_h_66
-  app_js_darAcceso_2374 --> app_js_botonCargando_768
-  app_js_darAcceso_2374 --> app_js_cerrar_2381
-  app_js_darAcceso_2374 --> app_js_fechaES_279
-  app_js_darAcceso_2374 --> app_js_h_66
-  app_js_darAcceso_2374 --> app_js_toast_177
-  app_js_darAcceso_2374 --> app_js_traducirError_483
-  app_js_dato_1960 --> app_js_h_66
+  app_js_darAcceso_2382 --> app_js_botonCargando_768
+  app_js_darAcceso_2382 --> app_js_cerrar_2389
+  app_js_darAcceso_2382 --> app_js_fechaES_279
+  app_js_darAcceso_2382 --> app_js_h_66
+  app_js_darAcceso_2382 --> app_js_toast_177
+  app_js_darAcceso_2382 --> app_js_traducirError_483
+  app_js_dato_1964 --> app_js_h_66
   app_js_eliminarMiCuenta_1685 --> app_js_aviso_766
   app_js_eliminarMiCuenta_1685 --> app_js_botonCargando_768
   app_js_eliminarMiCuenta_1685 --> app_js_cerrar_1690
@@ -682,7 +691,7 @@ flowchart LR
   app_js_encolarResultado_1101 --> app_js_vaciarCola_1108
   app_js_entrarConSesion_524 --> app_js_LS_session_262
   app_js_entrarConSesion_524 --> app_js_cargarPerfil_510
-  app_js_entrarConSesion_524 --> app_js_errorFatal_2462
+  app_js_entrarConSesion_524 --> app_js_errorFatal_2470
   app_js_entrarConSesion_524 --> app_js_h_66
   app_js_entrarConSesion_524 --> app_js_lsDel_259
   app_js_entrarConSesion_524 --> app_js_lsGet_255
@@ -696,5 +705,5 @@ flowchart LR
   app_js_entrarConSesion_524 --> app_js_traducirError_483
   app_js_entrarConSesion_524 --> app_js_vaciarCola_1108
 ```
-_(Diagrama recortado: 524 relaciones; la lista de arriba está completa.)_
+_(Diagrama recortado: 525 relaciones; la lista de arriba está completa.)_
 <!-- AUTO:FIN -->

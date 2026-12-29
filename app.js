@@ -1949,12 +1949,16 @@ async function listaAdmins(lista, recargar) {
   if (error) { lista.replaceChildren(aviso('error', traducirError(error))); return; }
   const secundarios = data.filter(a => !a.principal);
   const ids = secundarios.map(a => a.admin_id);
+  // Directos: los de cualquier administrador principal (los que no cuelgan de un secundario).
+  const sumar = (filas, campo) => filas.reduce((t, a) => t + (a[campo] || 0), 0);
+  const principales = data.filter(a => a.principal);
+  const directos = sumar(principales, 'usuarios'), directosConectados = sumar(principales, 'conectados');
   const plural = (n, uno, varios) => `${(n || 0).toLocaleString('es-ES')} ${n === 1 ? uno : varios}`;
   const accion = async (texto, body, peligro = false) => {
     if (!(await confirmar(texto, 'Confirmar', 'Cancelar', peligro))) return;
     try { await llamarAdmin(body); toast('Hecho.'); recargar(); } catch (e) { toast(traducirError(e)); }
   };
-  const total = secundarios.reduce((t, a) => t + (a.usuarios || 0), 0);
+  const total = sumar(data, 'usuarios'), conectados = sumar(data, 'conectados');
   const filas = secundarios.map(a => {
     const nombre = a.nombre || a.email;
     const dato = (n, l, cls = '') => h('div', { class: 'stat ' + cls }, h('div', { class: 'stat-num' }, (n || 0).toLocaleString('es-ES')), h('div', { class: 'stat-label' }, l));
@@ -1979,11 +1983,11 @@ async function listaAdmins(lista, recargar) {
   });
   lista.replaceChildren(
     h('div', { class: 'spread' }, h('h2', {}, plural(secundarios.length, 'administrador secundario', 'administradores secundarios')),
-      h('span', { class: 'muted small' }, plural(total, 'usuario', 'usuarios') + ' en total')),
+      h('span', { class: 'muted small' }, `${plural(total, 'usuario', 'usuarios')} en total · ${plural(conectados, 'conectado', 'conectados')}`)),
     h('p', { class: 'muted small' }, 'Toca uno para ver sus datos. Para nombrar otro, búscalo y usa "Más acciones" → "Hacer administrador".'),
     h('div', { class: 'pl-lista' }, ...(filas.length ? filas : [h('p', { class: 'empty' }, 'Aún no hay administradores secundarios.')])),
     h('button', { class: 'btn block directos', type: 'button', onclick: () => recargar({ admin: { id: 'directos', secundarios: ids }, pagina: 0 }) },
-      'Mis usuarios directos ›'));
+      `Mis usuarios directos: ${directos.toLocaleString('es-ES')} · ${plural(directosConectados, 'conectado', 'conectados')} ›`));
 }
 
 /** Tarjeta "Invitar a un usuario" (oculta hasta pulsar "Invitar usuario"). */
@@ -2060,8 +2064,12 @@ function filaUsuario(u, { accesos, dispositivos, nombresAdmin, recargar }) {
   const sesiones = dispositivos.get(u.id) || [];
   const textoAcceso = u.rol === 'admin' ? 'Acceso completo (admin)'
     : !acceso ? 'Versión de prueba' : acceso.hasta ? `Acceso hasta ${fechaES(acceso.hasta)}` : 'Acceso sin caducidad';
+  // La sesión se renueva más o menos cada hora; ultimo_acceso, cada 5 min con la app a la vista (spec 011).
+  const actividad = sesiones.length
+    ? new Date(Math.max(new Date(sesiones[0].ultima_actividad), new Date(u.ultimo_acceso || 0))) : null;
+  const conectado = !!actividad && Date.now() - actividad < 15 * 60 * 1000;
   const textoSesion = !sesiones.length ? 'Sin sesión abierta'
-    : `Sesión abierta: ${resumirNavegador(sesiones[0].navegador)} · activo ${fechaES(sesiones[0].ultima_actividad, true)}`
+    : `Sesión abierta: ${resumirNavegador(sesiones[0].navegador)} · ${conectado ? 'conectado ahora' : `activo ${fechaES(actividad.toISOString(), true)}`}`
       + (sesiones.length > 1 ? ` (+${sesiones.length - 1})` : '');
 
   const accion = async (texto, body, peligro = false) => {
@@ -2478,7 +2486,7 @@ async function irANuevaClave() {
  * Tiene que ser igual a "ultima" de version.json; lo exige scripts/version.mjs en cada pull request.
  * Para obligar a todos a actualizar, pon también ese número en "minima".
  */
-const APP_VERSION = 20261228;
+const APP_VERSION = 20261229;
 
 /**
  * ¿El app.js publicado es ya más nuevo que el que está en marcha? Se lee su número, no la huella (ETag): GitHub Pages
