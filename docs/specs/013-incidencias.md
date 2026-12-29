@@ -1,7 +1,7 @@
 # Spec 013 · Incidencias: saber cuándo falla la app o un usuario tiene un problema
 
 Estado: **aprobada por el titular (29-12-2026)**.
-Pendiente antes de fusionar: aplicar la migración 015 y comprobar un aviso real en Telegram.
+Fusionada el 29-12-2026. Migración 015 aplicada, permisos comprobados en Supabase (9 de 9) y aviso real recibido en Telegram.
 
 ## 1. Objetivo
 - Enterarse al momento de un fallo de la app o de un usuario con problemas, sin que nadie tenga que avisar.
