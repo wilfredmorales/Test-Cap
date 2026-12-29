@@ -1448,7 +1448,9 @@ function tarjetaInstalar() {
     h('h2', {}, 'Instala la app'),
     android ? h('p', { class: 'small' }, h('a', { class: 'btn', href: 'dist/test-cap.apk', download: 'test-cap.apk' }, 'Descargar la app para Android (APK)')) : null,
     ios
-      ? h('p', { class: 'small' }, 'En Safari, pulsa Compartir y después "Añadir a pantalla de inicio".')
+      ? h('div', {},
+        h('p', { class: 'small' }, 'En Safari, toca Compartir. Si no lo ves, está dentro del botón ••• o ≡ de la barra. Después baja y toca "Añadir a pantalla de inicio".'),
+        h('p', { class: 'small' }, 'Al abrir la app desde el icono, puede pedirte el correo y la contraseña otra vez: es normal.'))
       : installPrompt
         ? h('button', {
           class: 'btn primary', type: 'button',
@@ -2727,7 +2729,7 @@ async function irANuevaClave() {
  * Tiene que ser igual a "ultima" de version.json; lo exige scripts/version.mjs en cada pull request.
  * Para obligar a todos a actualizar, pon también ese número en "minima".
  */
-const APP_VERSION = 20261231;
+const APP_VERSION = 20270101;
 
 /**
  * ¿El app.js publicado es ya más nuevo que el que está en marcha? Se lee su número, no la huella (ETag): GitHub Pages
